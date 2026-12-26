@@ -16,13 +16,13 @@ async function open(save, size = { width: 384, height: 780 }) {
   p.a = (a, v) => p.click(`[data-a="${a}"]` + (v === undefined ? '' : `[data-v="${v}"]`));
   p.shot = async n => { if (SHOTS) { await p.waitForTimeout(300); await p.screenshot({ path: `${SHOTS}/${n}.png` }); } };
   p.until = ph => p.waitForFunction(x => __game.G.phase === x && !__game.busy, ph);
-  p.fits = async () => assert.ok(await p.evaluate(() => { const s = document.getElementById('screen'); return s.scrollWidth <= innerWidth && s.scrollHeight <= s.clientHeight + 1; }), 'table overflows');
+  p.fits = async () => assert.ok(await p.evaluate(() => { const s = document.getElementById('screen'); return s.scrollWidth <= innerWidth && s.scrollHeight <= s.clientHeight + 1 && (t => { const b = t.getBoundingClientRect(); return [...t.querySelectorAll('.seat,.mid,.bots')].every(x => { const r = x.getBoundingClientRect(); return r.top >= b.top - 1 && r.bottom <= b.bottom + 1; }); })(document.querySelector('.table')); }), 'table overflows');
   return p;
 }
 const stack = (p, c) => p.evaluate(x => __game.stack(x), c); // order: you, dealer up, you, hole, then draws
 const bank = p => p.evaluate(() => __game.S.bank);
 
-test.describe('app', { concurrency: 3 }, () => {
+test.describe('app', { concurrency: 4 }, () => {
 test('intro, wrong play is graded and explained, result pays', async () => {
   const p = await open({ intro: false });
   await p.shot('intro'); await p.a('close'); await p.waitForTimeout(250); await p.shot('bet');
@@ -91,13 +91,67 @@ test('counting drills', async () => {
   for (let i = 1; i <= 10; i++) { await p.waitForFunction(n => __game.C.q === n && __game.C.picked === null, i); await p.a('tcpick', await p.evaluate(() => __game.C.real)); }
   await p.waitForFunction(() => __game.C.mode === 'tcdone'); assert.equal(await p.evaluate(() => __game.S.tcBest), 10); assert.deepEqual(p.errors, []);
 });
-test('long autoplay: chips always reconcile, count stays correct', async () => {
-  const p = await open({ bank: 100000, set: { h17: false, surrender: true, feedback: 'end', count: true } });
+test('bet sizing is graded against the count', async () => {
+  const p = await open({ bank: 5000, bet: 500, set: { count: true } });
+  await stack(p, ['10', '9', 'K', '8']); await p.a('deal'); await p.waitForSelector('#sheet.open');
+  assert.match(await p.textContent('#sheet'), /Better bet: \$25/); await p.shot('bet-grade'); await p.a('close'); await p.until('play');
+  await p.a('act', 'S'); await p.until('over'); await p.a('review'); assert.match(await p.textContent('#sheet'), /Bet \$500 at true count/); assert.deepEqual(p.errors, []);
+});
+test('6 to 5 blackjack pays $30 on $25', async () => {
+  const p = await open({ set: { bj: 1.2 } });
+  await stack(p, ['A', '9', 'K', '9']); await p.a('deal'); await p.until('over'); assert.equal(await bank(p), 1030);
+});
+for (const size of [{ width: 384, height: 780 }, { width: 320, height: 520 }]) test('four computer players fit ' + size.width, async () => {
+  const p = await open({ set: { bots: 4, sound: true } }, size);
+  // order: bot, bot, you, bot, bot, dealer up; second bot splits 8s, last one draws several cards
+  await stack(p, ['10', '8', '10', '2', '5', '6', '9', '8', '3', '3', '4', '10', '10', 'K', '10', '10', '10', '10', '10']);
+  await p.a('deal'); await p.until('play'); await p.fits(); await p.shot('bots-play-' + size.width);
+  assert.equal(await p.evaluate(() => __game.G.bots[1].hands.length), 2);
+  await p.a('act', 'S'); await p.until('over'); await p.fits(); await p.shot('bots-over-' + size.width);
+  assert.ok(await p.evaluate(() => __game.G.bots.every(b => b.hands.every(h => h.res)))); assert.deepEqual(p.errors, []);
+});
+test('lessons', async () => {
+  const p = await open({}); await p.a('tab', 'drill');
+  for (let l = 0; l < 6; l++) {
+    await p.a('lesson', l); if (l === 1) await p.shot('lesson'); for (let i = 0; i < 3; i++) await p.a('page');
+    const n = await p.evaluate(() => __game.D.len);
+    for (let i = 0; i < n; i++) {
+      await p.waitForFunction(x => __game.D.log.length === x && !__game.D.lock, i);
+      await p.a('answer', await p.evaluate(() => { const k = __game.D.key; return Engine.bestOf(__game.model.table[k], ['H', 'S', 'D', 'R'].concat(k[0] === 'P' ? 'P' : [])); }));
+    }
+    await p.waitForFunction(() => !__game.D.on); assert.match(await p.textContent('.report'), /Lesson complete/);
+  }
+  assert.equal(await p.evaluate(() => Object.keys(__game.S.lessons).length), 6); assert.deepEqual(p.errors, []);
+});
+test('exam: no feedback, clock runs out, one grade, streak starts', async () => {
+  const p = await open({}); await p.a('tab', 'drill'); await p.a('exam');
+  for (let i = 0; i < 50; i++) {
+    await p.waitForFunction(x => __game.D.log.length === x && !__game.D.lock, i);
+    if (i === 3) { await p.shot('exam'); await p.evaluate(() => __game.late()); continue; }
+    await p.a('answer', await p.evaluate(() => { const k = __game.D.key; return Engine.bestOf(__game.model.table[k], ['H', 'S', 'D', 'R'].concat(k[0] === 'P' ? 'P' : [])); }));
+    assert.equal(await p.$('#sheet.open'), null);
+  }
+  await p.waitForSelector('.report'); assert.match(await p.textContent('.report'), /49 of 50 right/); await p.shot('exam-done');
+  await p.a('log', 0); assert.match(await p.textContent('#sheet'), /ran out of time/); await p.a('close');
+  assert.equal(await p.evaluate(() => __game.S.exam), 98); assert.match(await p.textContent('#screen'), /1 day in a row/); assert.deepEqual(p.errors, []);
+});
+test('grade by day graph and settings', async () => {
+  const days = {}; for (let i = 0; i < 9; i++) { const d = new Date(Date.now() - i * 864e5), k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, 0)}-${String(d.getDate()).padStart(2, 0)}`; days[k] = { n: 40, sum: 40 * (96 - i * 4 + (i % 3) * 3), drill: i > 0 && i < 5 }; }
+  const p = await open({ days, decisions: 360, right: 300 }); await p.a('tab', 'report'); await p.locator('.trend').scrollIntoViewIfNeeded(); await p.shot('trend');
+  assert.match(await p.textContent('#screen'), /4-day practice streak/);
+  await p.a('day', 2); await p.a('days'); assert.equal(await p.locator('.days tr').count(), 9);
+  await p.a('settings'); for (const [k, v] of [['decks', 1], ['bj', 1.2], ['das', false], ['bots', 3], ['count', true], ['unit', 10]]) await p.click(`[data-k="${k}"][data-v="${v}"]`);
+  await p.shot('settings'); const s = await p.evaluate(() => [__game.S.set, __game.shoe.length, __game.model.rules]);
+  assert.equal(s[1], 52); assert.equal(s[2].decks, 1); assert.equal(s[2].bj, 1.2); assert.equal(s[2].das, false); assert.equal(s[0].bots, 3); assert.deepEqual(p.errors, []);
+});
+for (const set of [{ h17: false, surrender: true }, { bots: 4, decks: 1, das: false, bj: 1.2 }, { bots: 3, decks: 2, surrender: false }])
+test('long autoplay: chips and count reconcile ' + JSON.stringify(set), async () => {
+  const p = await open({ bank: 100000, set: { ...set, feedback: 'end', count: true, sound: false } });
   const r = await p.evaluate(async () => {
     const real = setTimeout; window.setTimeout = (f, t) => real(f, 0); // no animation delays
     const wait = () => new Promise(r => real(r, 0)), click = (a, v) => document.querySelector(`[data-a="${a}"]` + (v === undefined ? '' : `[data-v="${v}"]`)).click();
     let bad = [], before, splits = 0;
-    for (let n = 0; n < 400; n++) {
+    for (let n = 0; n < 250; n++) {
       before = __game.S.bank; click('deal');
       for (let g = 0; g < 400; g++) {
         await wait(); const G = __game.G; if (__game.busy) continue;
@@ -109,10 +163,12 @@ test('long autoplay: chips always reconcile, count stays correct', async () => {
       if (G.hands.length > 1) splits++;
       const net = G.hands.reduce((a, h) => a + h.net, 0) + (G.ins ? (Engine.total(G.dealer.map(c => c.v)).t === 21 && G.dealer.length === 2 ? 2 : -1) * G.ins : 0);
       if (Math.abs(before + net - __game.S.bank) > 1e-9) bad.push('chips ' + n);
+      const left = __game.shoe.reduce((a, c) => a + Engine.hilo(c.v), 0);
+      if (__game.rc !== -left) bad.push('count ' + n);
       await wait(); await wait(); if (document.querySelector('#sheet.open')) click('close');
     }
     return { bad, splits, d: __game.S.decisions, rc: __game.rc };
   });
-  assert.deepEqual(r.bad, []); assert.ok(r.splits > 0 && r.d > 300); assert.deepEqual(p.errors, []);
+  assert.deepEqual(r.bad, []); assert.ok(r.splits > 0 && r.d > 180); assert.deepEqual(p.errors, []);
 });
 });

@@ -6,17 +6,18 @@ An offline Android game that teaches perfect blackjack play and grades every dec
 
 ## What's in it
 
-- **Play**: six-deck table with splits, doubles, surrender and insurance. Each decision is graded A+ to F by what it costs on average, not by whether you won.
-- **Drill**: 20 quick hands, weighted toward the ones you miss.
+- **Play**: you against the dealer, with up to four computer players. Each decision is graded A+ to F by what it costs on average, not by whether you won. With card counting on, bet sizes are graded too.
+- **Learn**: six short lessons, a 20-hand drill weighted toward the hands you miss, and a timed 50-hand final exam.
 - **Count**: Hi-Lo running count and true count practice.
 - **Chart**: the full strategy chart. Tap a square for the reason, or switch to your own progress.
-- **Report**: grades by category, costliest mistakes, and six goals from Beginner to Master.
+- **Report**: grades by category and by day, costliest mistakes, practice streak, and seven goals from Beginner to Master.
+- **Table rules**: 1, 2, 6 or 8 decks, 3:2 or 6:5 blackjack, soft 17, double after split, surrender. The chart and grades follow the rules you pick.
 
 Chips are pretend. The app has no ads, accounts or internet permission. Progress stays on the phone.
 
 ## How grading works
 
-`engine.js` calculates the expected value of every option for each hand against a six-deck shoe. The tests check its best plays against the published six-deck charts for all four rule settings.
+`engine.js` calculates the expected value of every option for each hand under the chosen table rules. The tests check its best plays against published charts for one, two and six decks. A few near-ties with one or two decks are pinned to the published play. Count-based plays use the standard six-deck Hi-Lo indexes, so they are approximate for one or two decks.
 
 | Grade | Average cost per $100 bet |
 |---|---|

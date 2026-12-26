@@ -61,3 +61,24 @@ test('every reachable cell can be graded and explained', () => {
   }
   for (let u = 1; u <= 10; u++) { for (let t = 4; t <= 20; t++) assert.ok(m.table[`H${t}-${u}`], t); for (let t = 12; t <= 20; t++) assert.ok(m.table[`S${t}-${u}`]); }
 });
+
+// Published fewer-deck and no-DAS charts, dealer hits soft 17
+const one = { H16: 'SSSSSHHHHH', H13: 'SSSSSHHHHH', H12: 'HHSSSHHHHH', H11: 'DDDDDDDDDD', H10: 'DDDDDDDDHH', H9: 'DDDDDHHHHH', H8: 'HHHDDHHHHH',
+  S20: 'SSSSSSSSSS', S19: 'SSSSDSSSSS', S18: 'SDDDDSSHHH', S17: 'DDDDDHHHHH', S16: 'HHDDDHHHHH', S15: 'HHDDDHHHHH', S14: 'HHDDDHHHHH', S13: 'HHDDDHHHHH', P9: 'PPPPPSPPSS', P8: 'PPPPPPPPPP', P1: 'PPPPPPPPPP' };
+const decks = [
+  [{ decks: 1, das: true }, { ...one, P7: 'PPPPPPPHSH', P6: 'PPPPPPHHHH', P4: 'HHPPPHHHHH', P3: 'PPPPPPPHHH', P2: 'PPPPPPHHHH' }],
+  [{ decks: 1, das: false }, { ...one, P7: 'PPPPPPHHSH', P6: 'PPPPPHHHHH', P4: 'HHHDDHHHHH', P3: 'HHPPPPHHHH', P2: 'HPPPPPHHHH' }],
+  [{ decks: 2, das: true }, { ...one, H8: 'HHHHHHHHHH', S18: 'DDDDDSSHHH', S17: 'HDDDDHHHHH', S14: 'HHDDDHHHHH', S13: 'HHHDDHHHHH', P7: 'PPPPPPHHHH', P6: 'PPPPPPHHHH', P4: 'HHHPPHHHHH', P3: 'PPPPPPHHHH', P2: 'PPPPPPHHHH' }],
+  [{ decks: 6, das: false }, { P9: 'PPPPPSPPSS', P8: 'PPPPPPPPPP', P7: 'PPPPPPHHHH', P6: 'HPPPPHHHHH', P4: 'HHHHHHHHHH', P3: 'HHPPPPHHHH', P2: 'HHPPPPHHHH' }]
+];
+for (const [r, chart] of decks) test('matches published chart ' + JSON.stringify(r), () => {
+  const t = E.build({ h17: true, ...r }).table, bad = [];
+  for (const row in chart) E.UPS.forEach((u, i) => { const g = E.bestOf(t[row + '-' + u], ['H', 'S', 'D', 'P']); if (g !== chart[row][i]) bad.push(`${row} v ${u}: ${g} not ${chart[row][i]}`); });
+  assert.deepEqual(bad, []);
+});
+test('6:5 blackjack costs about 1.4%', () => { const d = E.build({ bj: 1.2 }).edge - E.build({}).edge; assert.ok(d > 0.012 && d < 0.016, d); });
+test('bets are graded against the count', () => {
+  const g = (b, tc, bank = 5000) => E.gradeBet(b, 25, tc, bank).grade;
+  assert.equal(g(25, -3), 'A+'); assert.equal(g(100, 4), 'A+'); assert.equal(g(25, 5), 'D'); assert.equal(g(500, 0), 'F'); assert.equal(g(50, 0), 'B');
+  assert.equal(g(40, 6, 40), 'A+'); // all you have left
+});

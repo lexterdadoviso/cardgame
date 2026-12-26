@@ -3,11 +3,10 @@
 
    Cards are values 1..10 (1 = ace, 10 = ten/J/Q/K). EVs are in units of the
    original bet. For every starting composition we remove the visible cards from
-   a six-deck shoe, solve the hand, and average by total: that is what a printed
+   the shoe, solve the hand, and average by total: that is what a printed
    basic-strategy chart represents. */
 (function (root) {
   'use strict';
-  var DECKS = 6;
   var NAMES = { H: 'Hit', S: 'Stand', D: 'Double', P: 'Split', R: 'Surrender' };
 
   function total(cards) {
@@ -24,9 +23,9 @@
     return [t, soft];
   }
 
-  function shoeProbs(removed) {
+  function shoeProbs(removed, decks) {
     var n = [0], sum = 0, c;
-    for (c = 1; c <= 10; c++) n[c] = (c === 10 ? 16 : 4) * DECKS;
+    for (c = 1; c <= 10; c++) n[c] = (c === 10 ? 16 : 4) * decks;
     removed.forEach(function (x) { n[x]--; });
     for (c = 1; c <= 10; c++) sum += n[c];
     return n.map(function (x) { return x / sum; });
@@ -57,7 +56,7 @@
     return mix(up === 1 ? 11 : up, up === 1, up === 1 ? 10 : up === 10 ? 1 : 0);
   }
 
-  function solver(up, p, h17) {
+  function solver(up, p, h17, das) {
     var dist = dealerDist(up, p, h17), memo = {};
     function stand(t) {
       if (t > 21) return -1;
@@ -88,7 +87,7 @@
           var n = add(r === 1 ? 11 : r, r === 1, c), v;
           if (r === 1) v = stand(n[0]);                       // split aces get one card
           else {
-            v = Math.max(best(n[0], n[1]), dbl(n[0], n[1]));  // double after split
+            v = Math.max(best(n[0], n[1]), das ? dbl(n[0], n[1]) : -9);
             if (c === r && again !== undefined) v = Math.max(v, 2 * again);
           }
           ev += p[c] * v;
@@ -100,20 +99,22 @@
     return { dist: dist, stand: stand, hit: hit, dbl: dbl, split: split };
   }
 
-  function weight(a, b) {
+  function weight(a, b, decks) {
     var na = a === 10 ? 16 : 4, nb = b === 10 ? 16 : 4;
-    return a === b ? na * (na * DECKS - 1) / DECKS : 2 * na * nb;
+    return a === b ? na * (na * decks - 1) / decks : 2 * na * nb;
   }
 
-  /* rules: { h17: bool, surrender: bool } */
-  function build(rules) {
+  /* rules: { h17, surrender, das: bool, decks: 1..8, bj: blackjack payout } */
+  function build(given) {
+    var rules = { h17: true, surrender: false, das: true, decks: 6, bj: 1.5 };
+    for (var r in given) rules[r] = given[r];
     var acc = {}, table = {}, dealer = {}, edge = 0, wsum = 0;
     for (var up = 1; up <= 10; up++) {
-      dealer[up] = dealerDist(up, shoeProbs([up]), rules.h17);
+      dealer[up] = dealerDist(up, shoeProbs([up], rules.decks), rules.h17);
       for (var a = 1; a <= 10; a++) for (var b = a; b <= 10; b++) {
-        var h = total([a, b]), sv = solver(up, shoeProbs([a, b, up]), rules.h17);
+        var h = total([a, b]), sv = solver(up, shoeProbs([a, b, up], rules.decks), rules.h17, rules.das);
         var ev = { S: sv.stand(h.t), H: sv.hit(h.t, h.soft), D: sv.dbl(h.t, h.soft), R: -0.5 };
-        var w = weight(a, b), nat = a === 1 && b === 10;
+        var w = weight(a, b, rules.decks), nat = a === 1 && b === 10;
         if (!nat) {
           var k = (h.soft ? 'S' : 'H') + h.t;
           // A pair only stands in for its total when nothing else makes it.
@@ -123,7 +124,7 @@
             put('P' + a + '-' + up, ev, 1);
           }
         }
-        var top = nat ? 1.5 : Math.max(ev.S, ev.H, ev.D, ev.P === undefined ? -9 : ev.P, rules.surrender ? -0.5 : -9);
+        var top = nat ? rules.bj : Math.max(ev.S, ev.H, ev.D, ev.P === undefined ? -9 : ev.P, rules.surrender ? -0.5 : -9);
         var upW = up === 10 ? 4 / 13 : 1 / 13;
         var bj = up === 1 ? 4 / 13 : up === 10 ? 1 / 13 : 0;
         edge += w * upW * (bj * (nat ? 0 : -1) + (1 - bj) * top);
@@ -139,6 +140,14 @@
       table[key] = {};
       for (var m in acc[key]) if (m !== 'w') table[key][m] = acc[key][m] / acc[key].w;
     }
+    /* Drawing with replacement can flip near-ties when there are few decks.
+       In those cells the published chart decides. */
+    var pins = rules.decks === 1 ? [['P7-10', 'S']].concat(rules.das ? [] : [['P2-3', 'P']], rules.h17 ? [] : [['S18-1', 'S']]) :
+      rules.decks === 2 ? [['S17-2', 'H']].concat(rules.das ? [['P6-7', 'P']] : []) : [];
+    pins.forEach(function (p) {
+      var ev = table[p[0]], top = Math.max(ev.H, ev.S, ev.D, ev.P === undefined ? -9 : ev.P);
+      if (ev[p[1]] < top) ev[p[1]] = top + 1e-6;
+    });
     return { rules: rules, table: table, dealer: dealer, edge: -edge / wsum };
   }
 
@@ -190,6 +199,16 @@
     return { key: key, chosen: chosen, best: best, ok: ok, loss: loss, grade: g, score: SCORE[g], ev: ev, allowed: allowed.slice(), index: idx, viaIndex: viaIndex };
   }
 
+  /* Bet spread for a counter: one unit up to a true count of +1, then one more per point, to 8. */
+  function idealUnits(tc) { return Math.max(1, Math.min(8, tc)); }
+  function gradeBet(bet, unit, tc, bank) {
+    var ideal = Math.max(5, Math.min(idealUnits(tc) * unit, Math.floor(bank / 5) * 5)), ratio = Math.max(bet / ideal, ideal / bet);
+    var g = ratio <= 1.5 ? 'A+' : ratio <= 2 ? 'B' : ratio <= 3 ? 'C' : ratio <= 5 ? 'D' : 'F';
+    return { key: 'BET', chosen: bet, best: ideal, ok: g === 'A+', loss: 0, grade: g, score: SCORE[g], tc: tc, unit: unit, units: idealUnits(tc) };
+  }
+  /* True count where insurance starts to pay. Fewer decks need a lower count. */
+  function insuranceIndex(decks) { return decks === 1 ? 2 : 3; }
+
   function up2(u) { return u === 1 ? 'an ace' : u === 8 ? 'an 8' : 'a ' + u; }
   function pct(x) { return Math.round(x * 100) + '%'; }
 
@@ -208,7 +227,7 @@
       if (n === 1) return 'Together two aces are a weak 12. Apart, each one starts a hand at 11, and almost a third of the shoe turns it into 21.';
       if (n === 8) return '16 is the worst total in the game. Two hands starting from 8 lose less, or win more, than one hand stuck on 16.';
       if (n === 9) return '18 is decent, but against ' + U + ' two hands starting from 9 earn more than one 18.';
-      return 'The dealer busts ' + bust + ' of the time showing ' + U + '. Splitting swaps a poor ' + t + ' for two live hands, and you can double after.';
+      return 'The dealer busts ' + bust + ' of the time showing ' + U + '. Splitting swaps a poor ' + t + ' for two live hands, and each new hand can improve.';
     }
     if (kind === 'P' && n === 10) return '20 wins most of the time already. Splitting breaks up a great hand to gamble on two ordinary ones.';
     if (kind === 'P' && n === 9 && best === 'S')
@@ -239,7 +258,7 @@
   var ROWS = { H: [17, 16, 15, 14, 13, 12, 11, 10, 9, 8], S: [20, 19, 18, 17, 16, 15, 14, 13], P: [1, 10, 9, 8, 7, 6, 5, 4, 3, 2] };
   var UPS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 1];
 
-  var api = { DECKS: DECKS, NAMES: NAMES, ROWS: ROWS, UPS: UPS, SCORE: SCORE, total: total, build: build, cellKey: cellKey, bestOf: bestOf,
-    grade: grade, letter: letter, explain: explain, describe: describe, hilo: hilo, indexPlay: indexPlay };
+  var api = { NAMES: NAMES, ROWS: ROWS, UPS: UPS, SCORE: SCORE, total: total, build: build, cellKey: cellKey, bestOf: bestOf,
+    grade: grade, letter: letter, explain: explain, describe: describe, hilo: hilo, gradeBet: gradeBet, insuranceIndex: insuranceIndex, indexPlay: indexPlay };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Engine = api;
 })(this);

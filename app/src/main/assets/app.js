@@ -9,8 +9,8 @@
 
   /* ---------- saved progress ---------- */
   function fresh() {
-    return { bank: START, bet: 25, set: { h17: true, surrender: true, feedback: 'now', count: false }, cells: {}, log: [],
-      hands: 0, decisions: 0, right: 0, lost: 0, wagered: 0, fullDeck: false, tcBest: 0, intro: false };
+    return { bank: START, bet: 25, set: { h17: true, surrender: true, das: true, decks: 6, bj: 1.5, feedback: 'now', count: false, bots: 0, unit: 25, sound: true }, cells: {}, log: [],
+      hands: 0, decisions: 0, right: 0, lost: 0, wagered: 0, fullDeck: false, tcBest: 0, exam: null, lessons: {}, days: {}, intro: false };
   }
   var S = fresh();
   try {
@@ -19,7 +19,7 @@
   } catch (e) { /* unreadable save: start clean */ }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage full or blocked */ } }
   var model;
-  function rebuild() { model = E.build({ h17: S.set.h17, surrender: S.set.surrender }); }
+  function rebuild() { model = E.build({ h17: S.set.h17, surrender: S.set.surrender, das: S.set.das, decks: S.set.decks, bj: S.set.bj }); }
   rebuild();
 
   function record(g, from) {
@@ -29,7 +29,44 @@
     var c = S.cells[g.key] || (S.cells[g.key] = { n: 0, ok: 0, run: 0, loss: 0 });
     c.n++; c.loss += g.loss;
     if (g.ok) { c.ok++; c.run++; } else c.run = 0;
+    var d = today(); d.n++; d.sum += g.score;
     save();
+  }
+  function dayKey(back) {
+    var d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - (back || 0));
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  }
+  function today() { var k = dayKey(); return S.days[k] || (S.days[k] = { n: 0, sum: 0, drill: false }); }
+  /* Days in a row with a finished drill, lesson or exam. Today doesn't break it until it's over. */
+  function streak() {
+    var n = 0, i = (S.days[dayKey()] || {}).drill ? 0 : 1;
+    while ((S.days[dayKey(i)] || {}).drill) { n++; i++; }
+    return n;
+  }
+
+  /* ---------- sound: short synthesized effects, no audio files ---------- */
+  var audio = null;
+  function sound(name) {
+    if (!S.set.sound) return;
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state === 'suspended') audio.resume();
+      var t = audio.currentTime;
+      if (name === 'card' || name === 'chip') {
+        var len = name === 'card' ? 0.07 : 0.03, buf = audio.createBuffer(1, audio.sampleRate * len, audio.sampleRate), d = buf.getChannelData(0);
+        for (var i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 2);
+        var src = audio.createBufferSource(), f = audio.createBiquadFilter(), v = audio.createGain();
+        src.buffer = buf; f.type = 'bandpass'; f.frequency.value = name === 'card' ? 2200 : 4800; v.gain.value = 0.5;
+        src.connect(f); f.connect(v); v.connect(audio.destination); src.start(t);
+        return;
+      }
+      ({ right: [[660, 0], [880, 0.08]], wrong: [[220, 0], [175, 0.12]], win: [[523, 0], [659, 0.09], [784, 0.18]] })[name].forEach(function (x) {
+        var o = audio.createOscillator(), g = audio.createGain(), at = t + x[1];
+        o.type = 'triangle'; o.frequency.value = x[0]; g.gain.setValueAtTime(0.0001, at);
+        g.gain.linearRampToValueAtTime(0.16, at + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.2);
+        o.connect(g); g.connect(audio.destination); o.start(at); o.stop(at + 0.22);
+      });
+    } catch (e) { /* no audio on this device */ }
   }
   function avg(list) { return list.length ? list.reduce(function (a, x) { return a + x.s; }, 0) / list.length : null; }
   function gradeText(list) { var a = avg(list); return a === null ? '–' : E.letter(a); }
@@ -49,7 +86,7 @@
       '<svg viewBox="0 0 72 66" aria-hidden="true"><path d="M50 7C30 1 5 12 5 35s22 28 38 25 27-18 23-34S44 3 24 10"/></svg></div>';
   }
   function cardHtml(c, hidden) {
-    var cls = c.fresh ? ' in' : ''; c.fresh = false;
+    var cls = c.flip ? ' flip' : c.fresh ? ' in' : ''; c.fresh = c.flip = false;
     if (hidden) return '<div class="card back' + cls + '" role="img" aria-label="Face-down card"></div>';
     var red = c.s === '♥' || c.s === '♦';
     return '<div class="card' + (red ? ' red' : '') + cls + '" role="img" aria-label="' + c.r + c.s + '"><i>' + c.r + '<small>' + c.s + '\uFE0E</small></i><u>' + c.s + '\uFE0E</u></div>';
@@ -78,10 +115,11 @@
   }
   var stampT;
   function stamp(letter) {
+    sound('right');
     $('stamp').innerHTML = mark(letter); $('stamp').className = 'show';
     clearTimeout(stampT); stampT = setTimeout(function () { $('stamp').className = ''; }, 650);
   }
-  function buzz(ms) { if (navigator.vibrate) navigator.vibrate(ms); }
+  function buzz(ms) { sound('wrong'); if (navigator.vibrate) navigator.vibrate(ms); }
 
   function evBars(g) {
     var rows = g.allowed.filter(function (a) { return g.ev[a] !== undefined; }).sort(function (a, b) { return g.ev[b] - g.ev[a]; });
@@ -98,10 +136,16 @@
   }
   function paper(g, btn) {
     if (g.key === 'INS') return '<div class="row"><div><h2>' + (g.ok ? 'Right call on insurance' : 'The play was ' + (g.best === 'N' ? 'no insurance' : 'insurance')) + '</h2><p class="dim">Dealer showing an ace</p></div>' + mark(g.grade) + '</div><p>' + g.why + '</p>' + btn;
+    if (g.key === 'BET') return betPaper(g) + btn;
     var head = g.ok ? E.NAMES[g.chosen] + ' was right' : 'The play was ' + E.NAMES[g.best].toLowerCase();
     var act = g.viaIndex ? 'You used the count: ' + E.NAMES[g.chosen].toLowerCase() + ' beats the basic play here.' : E.explain(model, g.key, g.best, g.allowed);
-    return '<div class="row"><div><h2>' + head + '</h2><p class="dim">' + E.describe(g.key) + (g.ok ? '' : '. You chose ' + E.NAMES[g.chosen].toLowerCase() + '.') + '</p></div>' + mark(g.grade) + '</div>' +
-      '<p>' + act + '</p>' + evBars(g) + (g.ok ? '' : '<p>That choice costs about <b>' + (g.loss < 0.005 ? 'under $1' : money(Math.max(1, Math.round(g.loss * 100)))) + ' per $100 bet</b> on average, whatever happens this time.</p>') + indexNote(g) + btn;
+    return '<div class="row"><div><h2>' + head + '</h2><p class="dim">' + E.describe(g.key) + (g.ok ? '' : g.chosen === 'T' ? '. You ran out of time.' : '. You chose ' + E.NAMES[g.chosen].toLowerCase() + '.') + '</p></div>' + mark(g.grade) + '</div>' +
+      '<p>' + act + '</p>' + evBars(g) + (g.ok || g.chosen === 'T' ? '' : '<p>That choice costs about <b>' + (g.loss < 0.005 ? 'under $1' : money(Math.max(1, Math.round(g.loss * 100)))) + ' per $100 bet</b> on average, whatever happens this time.</p>') + indexNote(g) + btn;
+  }
+  function betPaper(g) {
+    return '<div class="row"><div><h2>' + (g.ok ? 'Good bet size' : 'Better bet: ' + money(g.best)) + '</h2><p class="dim">True count ' + signed(g.tc) + '. You bet ' + money(g.chosen) + '.</p></div>' + mark(g.grade) + '</div><p>' +
+      (g.units === 1 ? 'At +1 or lower the house still has the edge, so bet one unit (' + money(g.unit) + ').' :
+        'The shoe is rich in tens and aces, so you have the edge. Bet about ' + g.units + ' units of ' + money(g.unit) + '.') + '</p>' + (g.best < g.units * g.unit ? '<p class="dim">Adjusted to the chips you had.</p>' : '');
   }
   var CONT = '<button class="btn main wide" data-a="close">Continue</button>';
   var logs = [];
@@ -109,23 +153,30 @@
     logs = list;
     return '<div>' + list.map(function (g, i) {
       return '<button class="log" data-a="log" data-v="' + i + '"><b class="' + (g.ok ? 'ok' : '') + '">' + g.grade + '</b><span>' +
-        (g.key === 'INS' ? 'Insurance: ' + (g.chosen === 'I' ? 'took it' : 'declined') : E.describe(g.key) + ': ' + E.NAMES[g.chosen].toLowerCase()) +
-        (g.ok || g.key === 'INS' ? '' : '<br><span class="small dim">Best: ' + E.NAMES[g.best].toLowerCase() + '</span>') + '</span></button>';
+        (g.key === 'BET' ? 'Bet ' + money(g.chosen) + ' at true count ' + signed(g.tc) : g.key === 'INS' ? 'Insurance: ' + (g.chosen === 'I' ? 'took it' : 'declined') : E.describe(g.key) + ': ' + (g.chosen === 'T' ? 'out of time' : E.NAMES[g.chosen].toLowerCase())) +
+        (g.ok || g.key === 'INS' ? '' : g.key === 'BET' ? '<br><span class="small dim">Best: ' + money(g.best) + '</span>' : '<br><span class="small dim">Best: ' + E.NAMES[g.best].toLowerCase() + '</span>') + '</span></button>';
     }).join('') + '</div>';
   }
 
   /* ---------- play ---------- */
-  var G = { phase: 'bet', dealer: [], hands: [], active: 0, hole: true, log: [], msg: '' };
+  var G = { phase: 'bet', dealer: [], hands: [], bots: [], active: 0, hole: true, log: [], msg: '' };
   var shoe = [], rc = 0, sinceQuiz = 0, busy = false;
   var tc = function () { return Math.floor(rc / Math.max(0.5, shoe.length / 52)); };
-  function draw(unseen) { var c = shoe.pop(); if (!unseen) rc += E.hilo(c.v); return c; }
+  function newShoe() { shoe = shuffled(S.set.decks); rc = 0; }
+  /* The cut card: a quarter of the shoe, or enough for one more full round. */
+  function needShuffle() { return shoe.length < Math.max(S.set.decks * 13, (S.set.bots + 2) * 7); }
+  function draw(unseen) {
+    if (!shoe.length) newShoe();
+    sound('card');
+    var c = shoe.pop(); if (!unseen) rc += E.hilo(c.v); return c;
+  }
   function up() { return G.dealer[0].v; }
 
   function allowedNow() {
     var h = G.hands[G.active], a = ['H', 'S'];
     if (h.cards.length === 2) {
       if (S.bank >= h.bet) {
-        a.push('D');
+        if (S.set.das || G.hands.length === 1) a.push('D');
         if (h.cards[0].v === h.cards[1].v && G.hands.length < 4) a.push('P');
       }
       if (S.set.surrender && G.hands.length === 1) a.push('R');
@@ -136,23 +187,59 @@
   async function deal() {
     if (busy || S.bet < 5 || S.bet > S.bank) return;
     busy = true;
-    if (shoe.length < 78) { shoe = shuffled(E.DECKS); rc = 0; }
+    if (needShuffle()) newShoe();
+    var bg = S.set.count ? E.gradeBet(S.bet, S.set.unit, tc(), S.bank) : null;
+    if (bg) {
+      S.log.push({ k: 'BET', s: bg.score, f: 'bet' }); if (S.log.length > 600) S.log.shift();
+      if (S.set.feedback === 'now' && !bg.ok) { buzz(40); await sheet(paper(bg, CONT)); }
+    }
     S.bank -= S.bet; S.wagered += S.bet; S.hands++; save();
-    G = { phase: 'deal', dealer: [], hands: [{ cards: [], bet: S.bet }], active: 0, hole: true, log: [], msg: '' };
-    var h = G.hands[0];
+    G = { phase: 'deal', dealer: [], hands: [{ cards: [], bet: S.bet }], active: 0, hole: true, log: bg ? [bg] : [], msg: '', bots: [] };
+    var h = G.hands[0], first = Math.ceil(S.set.bots / 2);
+    for (var b = 0; b < S.set.bots; b++) G.bots.push({ before: b < first, turn: false, hands: [{ cards: [] }] });
     for (var i = 0; i < 4; i++) {
-      if (i % 2) G.dealer.push(draw(i === 3)); else h.cards.push(draw());
+      if (i % 2) G.dealer.push(draw(i === 3));
+      else {
+        await dealBots(true); h.cards.push(draw()); renderPlay(); await sleep(230); await dealBots(false);
+      }
       renderPlay(); await sleep(230);
     }
     if (up() === 1) { G.phase = 'ins'; busy = false; renderPlay(); return; }
     await afterPeek();
   }
+  async function dealBots(before) {
+    for (var i = 0; i < G.bots.length; i++) if (G.bots[i].before === before) { G.bots[i].hands[0].cards.push(draw()); renderPlay(); await sleep(130); }
+  }
+  /* Computer players follow the strategy chart and split once. */
+  async function playBots(before) {
+    for (var i = 0; i < G.bots.length; i++) {
+      var b = G.bots[i]; if (b.before !== before) continue;
+      b.turn = true;
+      for (var j = 0; j < b.hands.length; j++) {
+        var h = b.hands[j];
+        if (h.cards.length === 1) { h.cards.push(draw()); renderPlay(); await sleep(200); if (h.cards[0].v === 1) continue; }
+        while (E.total(vals(h.cards)).t < 21) {
+          var two = h.cards.length === 2, one = b.hands.length === 1, al = ['H', 'S'];
+          if (two && (one || S.set.das)) al.push('D');
+          if (two && one && h.cards[0].v === h.cards[1].v) al.push('P');
+          if (two && one && S.set.surrender) al.push('R');
+          var a = E.bestOf(model.table[E.cellKey(vals(h.cards), up(), al.indexOf('P') >= 0)], al);
+          if (a === 'P') { b.hands.push({ cards: [h.cards.pop()] }); h.cards.push(draw()); renderPlay(); await sleep(200); if (h.cards[0].v === 1) break; continue; }
+          if (a === 'R') h.gaveUp = true;
+          if (a === 'S' || a === 'R') break;
+          h.cards.push(draw()); renderPlay(); await sleep(200);
+          if (a === 'D') break;
+        }
+      }
+      b.turn = false; renderPlay();
+    }
+  }
   async function insurance(take) {
     if (busy || G.phase !== 'ins') return;
     busy = true;
-    var should = S.set.count && tc() >= 3, ok = take === should, half = G.hands[0].bet / 2;
+    var should = S.set.count && tc() >= E.insuranceIndex(S.set.decks), ok = take === should, half = G.hands[0].bet / 2;
     var g = { key: 'INS', chosen: take ? 'I' : 'N', best: should ? 'I' : 'N', ok: ok, loss: ok ? 0 : 0.037, stake: G.hands[0].bet, grade: ok ? 'A+' : 'C', score: ok ? 100 : 60,
-      why: should ? 'At a true count of +3 or more, over a third of the remaining cards are tens, so insurance pays for itself.' :
+      why: should ? 'At this count, over a third of the remaining cards are tens, so insurance pays for itself.' :
         'Insurance is a separate bet that the hole card is a ten. It pays 2 to 1, but only about 4 cards in 13 are tens, so it loses about 7¢ per dollar. That holds even when you have blackjack.' };
     if (take) { G.ins = half; S.bank -= half; }
     await judged(g); await afterPeek();
@@ -164,7 +251,9 @@
   }
   async function afterPeek() {
     var dBJ = E.total(vals(G.dealer)).t === 21, pBJ = E.total(vals(G.hands[0].cards)).t === 21;
-    if (dBJ || pBJ) return finish();
+    if (dBJ) return finish();
+    G.phase = 'wait'; await playBots(true);
+    if (pBJ) { await playBots(false); return finish(); }
     G.phase = 'play'; busy = false; renderPlay();
   }
   async function act(a) {
@@ -197,15 +286,18 @@
       if (!h.done) { busy = false; renderPlay(); return; }
       G.active++;
     }
+    G.phase = 'wait'; await playBots(false);
     await finish();
   }
   async function finish() {
-    G.phase = 'dealer'; G.active = -1; G.hole = false; rc += E.hilo(G.dealer[1].v);
+    G.phase = 'dealer'; G.active = -1; G.hole = false; G.dealer[1].flip = true; rc += E.hilo(G.dealer[1].v); sound('card');
     renderPlay(); await sleep(450);
     var natural = G.hands.length === 1 && G.hands[0].cards.length === 2 && E.total(vals(G.hands[0].cards)).t === 21;
     var dealerBJ = E.total(vals(G.dealer)).t === 21 && G.dealer.length === 2;
     var live = !natural && !dealerBJ && G.hands.some(function (h) { return !h.gaveUp && E.total(vals(h.cards)).t <= 21; });
-    if (live) for (;;) {
+    var isBJ = function (b, h) { return b.hands.length === 1 && h.cards.length === 2 && E.total(vals(h.cards)).t === 21; };
+    var botLive = !dealerBJ && G.bots.some(function (b) { return b.hands.some(function (h) { return !h.gaveUp && !isBJ(b, h) && E.total(vals(h.cards)).t <= 21; }); });
+    if (live || botLive) for (;;) {
       var d = E.total(vals(G.dealer));
       if (d.t > 17 || (d.t === 17 && !(d.soft && S.set.h17))) break;
       G.dealer.push(draw()); renderPlay(); await sleep(420);
@@ -215,16 +307,24 @@
       var t = E.total(vals(h.cards)).t, back;
       if (h.gaveUp) { back = h.bet / 2; h.res = 'Surrendered'; }
       else if (t > 21) { back = 0; h.res = 'Bust'; }
-      else if (natural && !dealerBJ) { back = h.bet * 2.5; h.res = 'Blackjack'; }
+      else if (natural && !dealerBJ) { back = h.bet * (1 + S.set.bj); h.res = 'Blackjack'; }
       else if (dealerBJ && !natural) { back = 0; h.res = 'Lost'; }
       else if (dt > 21 || t > dt) { back = h.bet * 2; h.res = 'Won'; }
       else if (t === dt) { back = h.bet; h.res = 'Push'; }
       else { back = 0; h.res = 'Lost'; }
       h.net = back - h.bet; S.bank += back; net += h.net;
     });
+    G.bots.forEach(function (b) { b.hands.forEach(function (h) {
+      var t = E.total(vals(h.cards)).t, nat = isBJ(b, h);
+      h.res = h.gaveUp ? 'Gave up' : t > 21 ? 'Bust' : nat && dealerBJ ? 'Push' : nat ? 'BJ' : dealerBJ ? 'Lost' : dt > 21 || t > dt ? 'Won' : t === dt ? 'Push' : 'Lost';
+    }); });
     if (G.ins) { if (dealerBJ) { S.bank += G.ins * 3; net += G.ins * 2; } else net -= G.ins; }
     G.msg = (dealerBJ ? 'Dealer has blackjack. ' : '') + (net > 0 ? 'You win ' + money(net) : net < 0 ? 'You lose ' + money(-net) : 'You break even');
-    G.phase = 'over'; busy = false; save(); renderPlay();
+    G.phase = 'over'; busy = false; if (net > 0) sound('win');
+    // Shuffle now rather than at the next deal, so a bet is never sized on a count that is about to reset.
+    var shuffledNow = needShuffle(); if (shuffledNow) { newShoe(); G.note = 'New shoe. The count is back to 0.'; }
+    save(); renderPlay();
+    if (shuffledNow) { sinceQuiz = 0; return; }
     if (S.set.count && ++sinceQuiz >= 5) { sinceQuiz = 0; await sleep(700); if (tab === 'play' && G.phase === 'over' && !closer) countQuiz(); }
   }
 
@@ -243,23 +343,31 @@
   function renderPlay() {
     if (tab !== 'play') return;
     var over = G.phase === 'over', idle = G.phase === 'bet', multi = G.hands.length > 1;
-    var small = innerHeight <= 660, scale = G.hands.length > 2 ? 0.62 : multi ? 0.84 : 1;
+    // Cards take whatever height is left after the fixed parts of the table.
+    var acts = innerHeight <= 660 ? 126 : 140, spare = innerHeight - 57 - 56 - acts - 26 - 76 - (innerHeight <= 660 ? 48 : 62) - (G.bots.length ? (innerHeight <= 660 ? 56 : 74) : 0) - 8;
+    var cw = Math.round(Math.max(28, Math.min(76, spare / 2.8))), scale = G.hands.length > 2 ? 0.62 : multi ? 0.84 : 1;
     // Fit every hand on the row: the width left per hand limits the card size.
     if (multi) {
       var room = (Math.min(innerWidth, 560) - 16 - G.hands.length * 26) / G.hands.length;
       var most = Math.max.apply(null, G.hands.map(function (h) { return h.cards.length; }));
-      scale = Math.min(scale, room / (1 + (Math.max(2, most) - 1) * 0.48) / (small ? 64 : 76));
+      scale = Math.min(scale, room / (1 + (Math.max(2, most) - 1) * 0.48) / cw);
     }
     var recent = S.log.filter(function (x) { return x.f === 'play'; }).slice(-100);
     var h = '<div class="bar"><div><span>Play chips</span><b class="num">' + money(S.bank) + '</b></div><div><span>Your grade</span><b>' + gradeText(recent) + '</b></div>' +
       (S.set.count ? '<button class="btn small" style="min-height:44px;padding:0 12px" data-a="peek">Show count</button>' : '') +
-      '<button class="icon" data-a="settings" aria-label="Settings">' + ICON.gear + '</button></div><div class="table">';
-    if (idle) h += '<div class="mid" style="gap:8px"><h1>Every decision gets graded</h1><p class="small dim" style="max-width:300px">Not on whether you won, but on whether you made the right play.</p></div>';
+      '<button class="icon" data-a="settings" aria-label="Settings">' + ICON.gear + '</button></div><div class="table" style="--cw:' + cw + 'px">';
+    if (idle) h += '<div class="mid" style="gap:8px"><h1>Every decision gets graded</h1><p class="small dim" style="max-width:300px">Not on whether you won, but on whether you made the right play.</p>' + (S.set.count ? '<p class="small dim">Counting is on. Your unit is ' + money(S.set.unit) + ', and bet sizes are graded too.</p>' : '') + '</div>';
     else {
       h += '<div class="seat"><div class="tot">Dealer ' + (G.hole ? '' : totText(G.dealer)) + '</div><div class="cards' + (G.dealer.length < 4 ? ' few' : '') + '">' + G.dealer.map(function (c, i) { return cardHtml(c, i === 1 && G.hole); }).join('') + '</div></div>';
+      if (G.bots.length) h += '<div class="bots">' + G.bots.map(function (b, i) {
+        return (i === G.bots.filter(function (x) { return x.before; }).length ? '<div class="you' + (G.phase === 'play' ? ' turn' : '') + '">You</div>' : '') +
+          '<div class="bot' + (b.turn ? ' turn' : '') + '"><div class="bh' + (b.hands.length > 1 ? ' two' : '') + '">' + b.hands.map(function (x) {
+            return '<div' + (x.cards.length > 3 ? ' class="many"' : '') + '><div class="cards">' + x.cards.map(function (c) { return cardHtml(c); }).join('') + '</div><span class="num">' + (x.res || (x.cards.length ? E.total(vals(x.cards)).t : '')) + '</span></div>';
+          }).join('') + '</div></div>';
+      }).join('') + (G.bots.length === 1 ? '<div class="you' + (G.phase === 'play' ? ' turn' : '') + '">You</div>' : '') + '</div>';
       h += '<div class="mid" aria-live="polite">' + (over ? G.msg : G.phase === 'ins' ? 'Insurance?<span class="small dim">Side bet of ' + money(G.hands[0].bet / 2) + ' that the dealer has blackjack</span>' : '') +
-        (over && G.log.length ? '<span class="small dim">Decision grade: <b style="color:var(--gold)">' + gradeText(G.log.map(function (g) { return { s: g.score }; })) + '</b></span>' : '') + '</div>';
-      h += '<div class="hands' + (multi ? ' multi' : '') + (over ? ' over' : '') + '" style="' + (multi ? 'gap:4px;' : '') + '--cw:' + Math.round((small ? 64 : 76) * scale) + 'px">' + G.hands.map(function (x, i) {
+        (over && G.log.length ? '<span class="small dim">Decision grade: <b style="color:var(--gold)">' + gradeText(G.log.map(function (g) { return { s: g.score }; })) + '</b></span>' : '') + (over && G.note ? '<span class="small dim">' + G.note + '</span>' : '') + '</div>';
+      h += '<div class="hands' + (multi ? ' multi' : '') + (over ? ' over' : '') + '" style="' + (multi ? 'gap:4px;' : '') + '--cw:' + Math.round(cw * scale) + 'px">' + G.hands.map(function (x, i) {
         var res = over ? '<span class="res ' + (x.net > 0 ? 'win' : x.net < 0 ? 'lose' : '') + '">' + x.res + '</span>' : '<span class="small dim num">' + money(x.bet) + (x.dbl ? ' doubled' : '') + '</span>';
         return '<div class="hand seat' + (i === G.active ? ' active' : '') + '"><div class="cards' + (!multi && x.cards.length < 4 ? ' few' : '') + '">' + x.cards.map(function (c) { return cardHtml(c); }).join('') + '</div><div class="tot" style="margin-top:6px">' + totText(x.cards) + '</div>' + res + '</div>';
       }).join('') + '</div>';
@@ -284,7 +392,7 @@
   }
 
   /* ---------- drill ---------- */
-  var D = { on: false, focus: 'smart' }, LEN = 20;
+  var D = { on: false, focus: 'smart', len: 20 }, EXAM = { n: 50, secs: 10 };
   function cellsOf(kinds) {
     var out = [];
     kinds.split('').forEach(function (k) { E.ROWS[k].forEach(function (n) { E.UPS.forEach(function (u) { out.push(k + n + '-' + u); }); }); });
@@ -309,37 +417,109 @@
     return pool[pool.length - 1];
   }
   function nextQ() {
-    var key = pickCell(), m = /^(.)(\d+)-(\d+)$/.exec(key), n = +m[2], pair = [n, n];
+    var key = D.queue ? D.queue[D.log.length] : pickCell(), m = /^(.)(\d+)-(\d+)$/.exec(key), n = +m[2], pair = [n, n];
     if (m[1] === 'S') pair = [1, n - 11];
     if (m[1] === 'H') { var lo = Math.max(2, n - 10), opts = []; for (var a = lo; a < n / 2; a++) opts.push(a); a = opts[rnd(opts.length)]; pair = [a, n - a]; }
     if (rnd(2)) pair.reverse();
     D.key = key; D.cards = pair.map(anyCard); D.up = anyCard(+m[3]); D.lock = false;
+    if (D.mode === 'exam') { D.ends = Date.now() + EXAM.secs * 1000; }
   }
+  /* 50 different hands: mostly decisions people get wrong, some easy ones, all three kinds. */
+  function examCells() {
+    var out = [];
+    [['H', 20], ['S', 14], ['P', 16]].forEach(function (x) {
+      var pool = cellsOf(x[0]).map(function (k) {
+        var ev = model.table[k], al = cellAllowed(k), b = E.bestOf(ev, al);
+        var gap = ev[b] - ev[E.bestOf(ev, al.filter(function (a) { return a !== b; }))];
+        return { k: k, r: Math.pow(Math.random(), gap > 0.35 ? 3 : 1) };
+      }).sort(function (a, b) { return b.r - a.r; });
+      out = out.concat(pool.slice(0, x[1]).map(function (p) { return p.k; }));
+    });
+    for (var i = out.length - 1; i > 0; i--) { var j = rnd(i + 1), t = out[i]; out[i] = out[j]; out[j] = t; }
+    return out;
+  }
+  function begin(mode, queue, lesson) {
+    D = { on: true, mode: mode, focus: D.focus, log: [], queue: queue, len: queue ? queue.length : 20, lesson: lesson };
+    nextQ(); render(); $('screen').scrollTop = 0;
+  }
+  setInterval(function () {
+    if (!D.on || D.mode !== 'exam' || D.lock) return;
+    var left = Math.max(0, D.ends - Date.now()), bar = $('clock');
+    if (bar) { bar.style.width = left / EXAM.secs / 10 + '%'; bar.className = left < 3000 ? 'late' : ''; }
+    if (!left) answer('T');
+  }, 100);
   async function answer(a) {
-    if (D.lock) return; D.lock = true;
-    var run = D, g = E.grade(model, D.key, cellAllowed(D.key), a, null);
-    record(g, 'drill'); D.log.push(g);
-    if (g.ok) { stamp('A+'); await sleep(550); } else { buzz(40); await sheet(paper(g, CONT)); }
+    if (D.lock || !D.on) return; D.lock = true;
+    var run = D, g = E.grade(model, D.key, cellAllowed(D.key), a === 'T' ? 'S' : a, null);
+    if (a === 'T') { g.chosen = 'T'; g.ok = false; g.loss = 0; g.grade = 'F'; g.score = 0; }
+    record(g, D.mode); D.log.push(g);
+    if (D.mode === 'exam') sound('chip');
+    else if (g.ok) { stamp('A+'); await sleep(550); } else { buzz(40); await sheet(paper(g, CONT)); }
     if (run !== D || !D.on) return;
-    if (D.log.length >= LEN) D.on = false; else nextQ();
-    render();
+    if (D.log.length < D.len) { nextQ(); render(); return; }
+    D.on = false; today().drill = true;
+    var score = avg(D.log.map(function (x) { return { s: x.score }; }));
+    if (D.mode === 'exam' && (S.exam === null || score > S.exam)) S.exam = score;
+    if (D.mode === 'lesson') {
+      var right = D.log.filter(function (x) { return x.ok; }).length; D.passed = right >= D.len - 1;
+      if (D.passed) S.lessons[D.lesson] = true;
+    }
+    save(); render(); $('screen').scrollTop = 0;
+  }
+  /* ---------- lessons ---------- */
+  var LESSONS = [
+    { t: 'How a hand works', pages: [
+      ['Beat the dealer, don’t chase 21', 'You win by finishing closer to 21 than the dealer, or by staying in while the dealer goes over. Face cards count 10. An ace counts 1 or 11, whichever helps you.', ['K', '7']],
+      ['The dealer has no choices', 'The dealer must keep drawing up to 16 and stop at 17. You see one of their cards before you act, and that card should drive every decision you make.', ['6']],
+      ['You go first', 'If you go over 21 you lose at once, even if the dealer goes over later. That’s where the house gets its edge, and why hitting a bad hand is sometimes wrong.', ['10', '6', '9']]], quiz: ['H17-7', 'H8-9', 'H17-10', 'H8-8'] },
+    { t: 'What to do with a bad hand', pages: [
+      ['12 to 16 is the danger zone', 'These are called stiff hands. One ten breaks you, yet they only win if the dealer goes over.', ['10', '4']],
+      ['Dealer shows 2 to 6: usually stand', 'The dealer often has to draw to a stiff hand of their own and goes over about 4 times in 10. Let them take the risk. The exception is your 12 against a 2 or 3: hit it.', ['5']],
+      ['Dealer shows 7 or higher: hit', 'Now assume the dealer makes a good hand. Your 14 won’t win by waiting, so draw even though you may go over.', ['9']]], quiz: ['H14-5', 'H14-9', 'H12-3', 'H13-6', 'H16-7'] },
+    { t: 'When to double', pages: [
+      ['Twice the money, one card', 'Doubling adds a second bet and gives you exactly one more card. Do it when you’re the favorite.', ['6', '5']],
+      ['11 and 10 are the money hands', 'Nearly a third of the cards are worth ten, turning 11 into 21 and 10 into 20. Double 11 against 2 to 10, and 10 against 2 to 9.', ['8', '2']],
+      ['9 against weak cards', 'Double 9 when the dealer shows 3 to 6. Against 7 or higher, just hit.', ['5', '4']]], quiz: ['H11-6', 'H10-9', 'H10-10', 'H9-4', 'H9-8'] },
+    { t: 'Soft hands', pages: [
+      ['An ace is a safety net', 'A hand with an ace counted as 11 is soft. You can’t go over with one card, because the ace drops to 1.', ['A', '6']],
+      ['Never stand on soft 17 or less', 'It rarely wins by standing and a card can’t bust you. Hit it, or double against a 5 or 6.', ['A', '4']],
+      ['Soft 18 is the tricky one', 'Double against 3 to 6. Stand against 7 or 8. Against 9 or 10, 18 is the underdog, so hit.', ['A', '7']]], quiz: ['S17-8', 'S17-5', 'S18-9', 'S18-7', 'S18-4', 'S20-6'] },
+    { t: 'Pairs', pages: [
+      ['Always split aces and 8s', 'Two aces are a poor 12 together and two great starts apart. Two 8s make 16, the worst hand there is.', ['8', '8']],
+      ['Never split 10s or 5s', '20 already wins most of the time. Two 5s make 10, which is a hand to double.', ['K', 'Q']],
+      ['Split 9s, but stand against 7', 'Split 9s against 2 to 9 except 7. Against 7, 10 or ace, your 18 does better by standing.', ['9', '9']]], quiz: ['P8-9', 'P1-6', 'P10-6', 'P5-5', 'P9-7', 'P9-6'] },
+    { t: 'Table rules and side bets', pages: [
+      ['Skip insurance', 'It’s a bet that the dealer’s hidden card is a ten. Not enough of them are, so it loses money unless you’re counting cards.', ['A']],
+      ['Surrender is for the worst spots', 'Where it’s allowed, give up half your bet with 16 against a 10 or ace. You’d lose more than half on average by playing on. If you can’t surrender, hit.', ['10', '6']],
+      ['Look for 3 to 2', 'A blackjack should pay $15 on a $10 bet. Tables that pay 6 to 5 give you only $12, which costs more than most strategy mistakes.', ['A', 'K']]], quiz: ['H16-10', 'H16-1', 'H16-6', 'H12-7'] }
+  ];
+  var L = null;
+  function renderLesson() {
+    var l = LESSONS[L.i], p = l.pages[L.p];
+    $('screen').innerHTML = '<div class="bar"><div><span>' + l.t + '</span><b class="num">' + (L.p + 1) + ' of ' + l.pages.length + '</b></div><button class="btn small" style="min-height:44px" data-a="leave">Close</button></div>' +
+      '<div class="page" style="flex:1"><div class="cards few" style="margin:18px 0 26px">' + p[2].map(function (r) { return cardHtml(mk(RANKS.indexOf(r), rnd(4))); }).join('') + '</div><h1>' + p[0] + '</h1><p style="font-size:18px">' + p[1] + '</p></div>' +
+      '<div class="acts" style="min-height:0"><button class="btn main wide" data-a="page">' + (L.p + 1 < l.pages.length ? 'Next' : 'Try ' + l.quiz.length + ' hands') + '</button></div>';
   }
   function renderDrill() {
     var h;
+    if (L) return renderLesson();
     if (D.on) {
-      h = '<div class="bar"><div><span>Hand</span><b class="num">' + (D.log.length + 1) + ' of ' + LEN + '</b></div><div><span>Grade so far</span><b>' + gradeText(D.log.map(function (g) { return { s: g.score }; })) + '</b></div><button class="btn small" style="min-height:44px" data-a="quit">Stop</button></div>' +
+      h = '<div class="bar"><div><span>Hand</span><b class="num">' + Math.min(D.log.length + 1, D.len) + ' of ' + D.len + '</b></div>' + (D.mode === 'exam' ? '<div><span>Exam</span><b>No feedback</b></div>' : '<div><span>Grade so far</span><b>' + gradeText(D.log.map(function (g) { return { s: g.score }; })) + '</b></div>') + '<button class="btn small" style="min-height:44px" data-a="quit">Stop</button></div>' + (D.mode === 'exam' ? '<div class="meter clock"><i id="clock" style="width:100%"></i></div>' : '') +
         '<div class="table"><div class="seat"><div class="tot">Dealer shows</div><div class="cards">' + cardHtml(D.up) + '</div></div><div class="mid">What’s the play?</div><div class="seat"><div class="cards few">' + D.cards.map(function (c) { return cardHtml(c); }).join('') + '</div><div class="tot" style="margin-top:6px">You have ' + totText(D.cards) + '</div></div></div><div class="acts">' + actionButtons(cellAllowed(D.key), 'answer') + '</div>';
     } else {
       h = '<div class="page">';
-      if (D.log && D.log.length) {
+      if (D.log && D.log.length === D.len) {
         var miss = D.log.filter(function (g) { return !g.ok; });
-        h += '<div class="report"><div class="row"><div><h2>' + (D.log.length - miss.length) + ' of ' + D.log.length + ' right</h2><p class="dim">' + (miss.length ? 'Tap a miss to see why.' : 'No mistakes.') + '</p></div>' + mark(gradeText(D.log.map(function (g) { return { s: g.score }; }))) + '</div>' + (miss.length ? '<div style="margin-top:12px">' + logList(miss) + '</div>' : '') + '</div>';
+        h += '<div class="report"><div class="row"><div>' + (D.mode === 'exam' ? '<p class="small dim">Final exam</p>' : D.mode === 'lesson' ? '<p class="small dim">' + (D.passed ? 'Lesson complete' : 'Not quite. Read it again and retry') + '</p>' : '') + '<h2>' + (D.log.length - miss.length) + ' of ' + D.log.length + ' right</h2><p class="dim">' + (miss.length ? 'Tap a miss to see why.' : 'No mistakes.') + '</p></div>' + mark(gradeText(D.log.map(function (g) { return { s: g.score }; }))) + '</div>' + (miss.length ? '<div style="margin-top:12px">' + logList(miss) + '</div>' : '') + '</div>';
       }
-      h += '<h1>Strategy drill</h1><p class="dim">' + LEN + ' quick hands. The ones you get wrong come back until you know them.</p><div class="seg">' +
+      var days = streak();
+      h += '<div class="row"><h1>Learn</h1><span class="small dim num">' + (days ? days + (days === 1 ? ' day' : ' days') + ' in a row' : 'Practice today to start a streak') + '</span></div><h2>Lessons</h2><div>' + LESSONS.map(function (l, i) {
+        return '<button class="goal wide' + (S.lessons[i] ? ' done' : '') + '" data-a="lesson" data-v="' + i + '"><span class="n">' + (S.lessons[i] ? '✓' : i + 1) + '</span><div style="text-align:left">' + l.t + '</div></button>';
+      }).join('') + '</div><h2>Strategy drill</h2><p class="dim">20 quick hands. The ones you get wrong come back until you know them.</p><div class="seg">' +
         [['smart', 'Weak spots'], ['H', 'Hard'], ['S', 'Soft'], ['P', 'Pairs']].map(function (f) { return '<button data-a="focus" data-v="' + f[0] + '" class="' + (D.focus === f[0] ? 'on' : '') + '">' + f[1] + '</button>'; }).join('') + '</div>' +
         '<button class="btn main wide" data-a="start">Start drill</button>' +
         [['H', 'Hard totals'], ['S', 'Soft hands'], ['P', 'Pairs']].map(function (r) { var p = Math.round(share(r[0]) * 100); return '<div><div class="row small" style="margin-bottom:6px"><span>' + r[1] + '</span><span class="dim num">' + p + '% mastered</span></div><div class="meter"><i style="width:' + p + '%"></i></div></div>'; }).join('') +
-        '<p class="small dim">A situation counts as mastered after two right answers in a row.</p></div>';
+        '<p class="small dim">A situation counts as mastered after two right answers in a row.</p><h2>Final exam</h2><p class="dim">' + EXAM.n + ' hands, ' + EXAM.secs + ' seconds each, no feedback until the end.' + (S.exam !== null ? ' Your best is ' + E.letter(S.exam) + '.' : '') + '</p><button class="btn wide" data-a="exam">Take the exam</button></div>';
     }
     $('screen').innerHTML = h;
   }
@@ -407,7 +587,7 @@
           }).join('');
         }).join('') + '</div>';
     });
-    $('screen').innerHTML = h + '<p class="small dim">Dealer’s card across the top. Tap any square for the reason. Six decks, dealer ' + (S.set.h17 ? 'hits' : 'stands on') + ' soft 17, double after split' + (S.set.surrender ? ', late surrender' : '') + '. If you can’t double, hit; on soft 18 and 19, stand.</p></div>';
+    $('screen').innerHTML = h + '<p class="small dim">Dealer’s card across the top. Tap any square for the reason. ' + (S.set.decks === 1 ? 'Single deck' : S.set.decks + ' decks') + ', dealer ' + (S.set.h17 ? 'hits' : 'stands on') + ' soft 17, ' + (S.set.das ? '' : 'no ') + 'double after split' + (S.set.surrender ? ', late surrender' : '') + '. If you can’t double, hit; on soft 18 and 19, stand.</p></div>';
   }
   function cellSheet(k) {
     var al = cellAllowed(k), b = E.bestOf(model.table[k], al), c = S.cells[k];
@@ -422,76 +602,107 @@
     var a = avg(pl);
     return [['Know your hard totals'].concat(pct('H')), ['Know your soft hands'].concat(pct('S')), ['Know your pairs'].concat(pct('P')),
       ['Play 100 decisions at an A', pl.length >= 100 && a >= 93, pl.length < 100 ? pl.length + ' of 100 decisions at the table' : 'Last 100 graded ' + E.letter(a)],
+      ['Pass the final exam with an A', S.exam !== null && S.exam >= 93, S.exam === null ? 'Not taken yet' : 'Best so far ' + E.letter(S.exam)],
       ['Count a full deck at fast speed', S.fullDeck, S.fullDeck ? 'Done' : 'Finish with the exact count'],
       ['Convert to true count', S.tcBest >= 9, 'Best ' + S.tcBest + ' of 10, goal 9']];
   }
+  /* Average decision score for each day played, most recent 14. */
+  var picked = null, tableView = false;
+  function trend() {
+    var ks = Object.keys(S.days).filter(function (k) { return S.days[k].n; }).sort().slice(-14), run = streak();
+    var head = '<div><div class="row"><h2>Grade by day</h2><span class="small dim num">' + (run ? run + '-day practice streak' : '') + '</span></div>';
+    if (ks.length < 2) return head + '<p class="dim" style="margin-top:6px">' + (ks.length ? 'Come back tomorrow and your trend starts here.' : 'Your daily grades will show up here.') + '</p></div>';
+    var name = function (k) { var p = k.split('-'); return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][p[1] - 1] + ' ' + +p[2]; };
+    var pts = ks.map(function (k, i) { var v = S.days[k].sum / S.days[k].n; return { k: k, v: v, x: 30 + i * 294 / (ks.length - 1), y: 128 - Math.max(0, v - 50) / 50 * 112 }; });
+    var sel = pts[picked !== null && picked < pts.length ? picked : pts.length - 1];
+    var body = tableView ? '<table class="days">' + pts.slice().reverse().map(function (p) { return '<tr><td>' + name(p.k) + '</td><td class="num">' + S.days[p.k].n + ' decisions</td><td>' + E.letter(p.v) + '</td></tr>'; }).join('') + '</table>' :
+      '<p class="small dim num" style="margin-top:6px">' + name(sel.k) + ': <b style="color:var(--text)">' + E.letter(sel.v) + '</b>, ' + S.days[sel.k].n + ' decisions</p><svg class="trend" viewBox="0 0 340 152" role="img" aria-label="Grade by day, latest ' + E.letter(pts[pts.length - 1].v) + '">' +
+      [[95, 'A'], [85, 'B'], [75, 'C'], [60, 'D']].map(function (g) { var y = 128 - (g[0] - 50) / 50 * 112; return '<path class="gr" d="M30 ' + y + 'H334"/><text x="4" y="' + (y + 4) + '">' + g[1] + '</text>'; }).join('') +
+      '<path class="cr" d="M' + sel.x + ' 10V128"/><path class="ln" d="M' + pts.map(function (p) { return p.x + ' ' + p.y; }).join('L') + '"/><circle cx="' + sel.x + '" cy="' + sel.y + '" r="5"/>' +
+      '<text x="30" y="148">' + name(pts[0].k) + '</text><text x="334" y="148" text-anchor="end">' + name(pts[pts.length - 1].k) + '</text>' +
+      pts.map(function (p, i) { var w = 294 / (pts.length - 1); return '<rect data-a="day" data-v="' + i + '" x="' + (p.x - w / 2) + '" y="0" width="' + w + '" height="136"/>'; }).join('') + '</svg>';
+    return head + body + '<button class="small dim" style="min-height:44px" data-a="days">' + (tableView ? 'Show graph' : 'Show as table') + '</button></div>';
+  }
   function renderReport() {
     var g = goals(), done = g.filter(function (x) { return x[1]; }).length, last = S.log;
-    var rank = ['Beginner', 'Apprentice', 'Regular', 'Sharp', 'Expert', 'Counter', 'Master'][done];
+    var rank = ['Beginner', 'Apprentice', 'Regular', 'Sharp', 'Expert', 'Pro', 'Counter', 'Master'][done];
     var cat = function (name, f) { var l = last.filter(f); return '<tr><td>' + name + '</td><td class="num">' + (l.length ? Math.round(l.filter(function (x) { return x.s === 100; }).length / l.length * 100) + '% right' : 'No hands yet') + '</td><td>' + gradeText(l) + '</td></tr>'; };
     var kind = function (c) { return function (x) { return x.k[0] === c && /-/.test(x.k); }; };
     var leaks = Object.keys(S.cells).filter(function (k) { return k !== 'INS' && S.cells[k].run < 2 && S.cells[k].loss > 0; }).sort(function (a, b) { return S.cells[b].loss - S.cells[a].loss; }).slice(0, 4);
     var cost = S.wagered ? S.lost / S.wagered * 100 : 0;
     $('screen').innerHTML = '<div class="page"><div class="row"><h1>Report card</h1><button class="icon" data-a="settings" aria-label="Settings">' + ICON.gear + '</button></div>' +
       '<div class="report"><div class="row"><div><h2>' + rank + '</h2><p class="dim num">' + S.decisions + ' decisions, ' + (S.decisions ? Math.round(S.right / S.decisions * 100) + '% right' : 'none graded yet') + '</p></div>' + mark(gradeText(last)) + '</div><table>' +
-      cat('Hard totals', kind('H')) + cat('Soft hands', kind('S')) + cat('Pairs', kind('P')) + cat('Insurance', function (x) { return x.k === 'INS'; }) + cat('Counting', function (x) { return x.k === 'CNT'; }) + '</table></div>' +
-      (S.hands ? '<div><h2>What mistakes cost you</h2><p style="margin-top:6px">Over ' + S.hands + (S.hands === 1 ? ' hand' : ' hands') + ', wrong plays cost about <b class="num">$' + cost.toFixed(2) + ' per $100 bet</b>. With perfect play under these rules the house still keeps about $' + (model.edge * 100).toFixed(2) + '.</p></div>' : '') +
+      cat('Hard totals', kind('H')) + cat('Soft hands', kind('S')) + cat('Pairs', kind('P')) + cat('Insurance', function (x) { return x.k === 'INS'; }) + cat('Counting', function (x) { return x.k === 'CNT'; }) + cat('Bet sizing', function (x) { return x.k === 'BET'; }) + '</table></div>' +
+      trend() + (S.hands ? '<div><h2>What mistakes cost you</h2><p style="margin-top:6px">Over ' + S.hands + (S.hands === 1 ? ' hand' : ' hands') + ', wrong plays cost about <b class="num">$' + cost.toFixed(2) + ' per $100 bet</b>. With perfect play under these rules the house still keeps about $' + (model.edge * 100).toFixed(2) + '.</p></div>' : '') +
       (leaks.length ? '<div><h2>Fix these first</h2>' + leaks.map(function (k) { return '<button class="log" style="border-color:var(--line)" data-a="cell" data-v="' + k + '"><span>' + E.describe(k) + '</span><span class="dim small" style="flex:none">missed ' + (S.cells[k].n - S.cells[k].ok) + ' of ' + S.cells[k].n + '</span></button>'; }).join('') + '<button class="btn main wide" data-a="fix">Drill my weak spots</button></div>' : '') +
       '<div><h2 style="margin-bottom:10px">Path to Master</h2>' + g.map(function (x, i) { return '<div class="goal' + (x[1] ? ' done' : '') + '"><span class="n">' + (x[1] ? '✓' : i + 1) + '</span><div>' + x[0] + '<div class="small dim">' + x[2] + '</div></div></div>'; }).join('') + '</div></div>';
   }
 
   /* ---------- settings ---------- */
   function settingsSheet() {
-    var live = busy || ['deal', 'ins', 'play', 'dealer'].indexOf(G.phase) >= 0 || D.on;
-    var opt = function (label, key, a, b, off) {
-      return '<div><p style="margin-bottom:6px">' + label + '</p><div class="seg">' + [a, b].map(function (o) { return '<button data-a="set" data-k="' + key + '" data-v=\'' + JSON.stringify(o[0]) + '\' class="' + (S.set[key] === o[0] ? 'on' : '') + '"' + (off ? ' disabled' : '') + '>' + o[1] + '</button>'; }).join('') + '</div></div>';
+    var live = busy || ['deal', 'ins', 'wait', 'play', 'dealer'].indexOf(G.phase) >= 0 || D.on;
+    var opt = function (label, key, opts, off) {
+      return '<div><p style="margin-bottom:6px">' + label + '</p><div class="seg">' + opts.map(function (o) { return '<button data-a="set" data-k="' + key + '" data-v=\'' + JSON.stringify(o[0]) + '\' class="' + (S.set[key] === o[0] ? 'on' : '') + '"' + (off ? ' disabled' : '') + '>' + o[1] + '</button>'; }).join('') + '</div></div>';
     };
-    return '<h2>Settings</h2>' + opt('Show grades', 'feedback', ['now', 'After each decision'], ['end', 'After the hand']) +
-      opt('Card counting at the table', 'count', [false, 'Off'], [true, 'On']) + '<p class="small dim">When on, you’re quizzed on the count every five hands, and count-based plays are accepted as correct.</p>' +
-      opt('Dealer on soft 17', 'h17', [true, 'Hits'], [false, 'Stands'], live) + opt('Surrender', 'surrender', [true, 'Allowed'], [false, 'Not allowed'], live) +
-      (live ? '<p class="small dim">Finish this hand or drill to change the rules.</p>' : '') +
+    return '<h2>Settings</h2>' + opt('Show grades', 'feedback', [['now', 'After each decision'], ['end', 'After the hand']]) + opt('Sound', 'sound', [[true, 'On'], [false, 'Off']]) +
+      opt('Computer players', 'bots', [0, 1, 2, 3, 4].map(function (n) { return [n, n ? '' + n : 'None']; }), live) +
+      opt('Card counting at the table', 'count', [[false, 'Off'], [true, 'On']], live) + '<p class="small dim">When on, your bet sizes are graded against the count, you’re quizzed on it every five hands, and count-based plays are accepted as correct.</p>' +
+      (S.set.count ? opt('Betting unit', 'unit', [[5, '$5'], [10, '$10'], [25, '$25']], live) : '') +
+      '<h2 style="padding-top:8px">Table rules</h2><p class="small dim">Match the table you plan to play. The chart and grades change with them.</p>' +
+      opt('Decks', 'decks', [[1, '1'], [2, '2'], [6, '6'], [8, '8']], live) + opt('Blackjack pays', 'bj', [[1.5, '3 to 2'], [1.2, '6 to 5']], live) +
+      opt('Dealer on soft 17', 'h17', [[true, 'Hits'], [false, 'Stands']], live) + opt('Double after split', 'das', [[true, 'Allowed'], [false, 'Not allowed']], live) + opt('Surrender', 'surrender', [[true, 'Allowed'], [false, 'Not allowed']], live) +
+      '<p class="small dim">House edge with perfect play: ' + (model.edge * 100).toFixed(2) + '%' + (model.edge < 0 ? ', in your favor' : '') + '</p>' +
+      (live ? '<p class="small dim">Finish this hand or drill to change the players, counting or rules.</p>' : '') +
       '<button class="btn wide" data-a="help">How grading works</button>' + (live ? '' : '<button class="btn wide" data-a="reset">Reset all progress</button>') + '<button class="btn main wide" data-a="close">Done</button>';
   }
   function helpHtml(first) {
     var r = function (g, t) { return '<div class="log" style="cursor:default"><b class="' + (g === 'A+' ? 'ok' : '') + '">' + g + '</b><span>' + t + '</span></div>'; };
     return '<h2>' + (first ? 'Welcome to the table' : 'How grading works') + '</h2><p>Each decision is compared with the mathematically best play. Mistakes are graded by what they cost on average, not by whether you won the hand.</p><div>' +
       r('A+', 'The best play') + r('B', 'Close call, costs under $2 per $100') + r('C', 'Costs $2 to $6') + r('D', 'Costs $6 to $15') + r('F', 'Costs more than $15') + '</div>' +
-      (first ? '<p>New to strategy? Start with Drill, then come back and play. Chips are pretend and always free.</p>' : '') + '<button class="btn main wide" data-a="close">' + (first ? 'Start playing' : 'Close') + '</button>';
+      (first ? '<p>New to strategy? Start with the lessons in Learn, then come back and play. Chips are pretend and always free.</p>' : '') + '<button class="btn main wide" data-a="close">' + (first ? 'Start playing' : 'Close') + '</button>';
   }
 
   /* ---------- navigation and input ---------- */
-  var tab = 'play', TABS = [['play', 'Play'], ['drill', 'Drill'], ['count', 'Count'], ['chart', 'Chart'], ['report', 'Report']];
+  var tab = 'play', TABS = [['play', 'Play'], ['drill', 'Learn'], ['count', 'Count'], ['chart', 'Chart'], ['report', 'Report']];
   function render() {
     ({ play: renderPlay, drill: renderDrill, count: renderCount, chart: renderChart, report: renderReport })[tab]();
     $('nav').innerHTML = TABS.map(function (t) { return '<button data-a="tab" data-v="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '"' + (tab === t[0] ? ' aria-current="page"' : '') + '>' + ICON[t[0]] + t[1] + '</button>'; }).join('');
   }
   function go(t) {
     if (tab === 'count' && t !== 'count') { runId++; C.mode = 'menu'; }
+    if (tab === 'drill' && t !== 'drill') { L = null; if (D.mode === 'exam' && D.on) D.on = false; }
     tab = t; render(); $('screen').scrollTop = 0;
   }
   var DO = {
     tab: go, act: act, deal: deal, answer: answer,
     ins: function (v) { insurance(v === '1'); },
-    chip: function (v) { S.bet = Math.min(S.bet + +v, Math.floor(S.bank / 5) * 5); save(); render(); },
+    chip: function (v) { sound('chip'); S.bet = Math.min(S.bet + +v, Math.floor(S.bank / 5) * 5); save(); render(); },
     clear: function () { S.bet = 0; render(); },
-    bet: function () { G = { phase: 'bet', dealer: [], hands: [], log: [] }; render(); },
-    refill: function () { S.bank = START; S.bet = 25; save(); render(); },
+    bet: function () { G = { phase: 'bet', dealer: [], hands: [], bots: [], log: [] }; render(); },
+    refill: function () { S.bank = START; S.bet = S.set.unit; save(); render(); },
     review: function () { sheet('<h2>This hand</h2><p class="dim">Tap a decision to see the reasoning.</p>' + logList(G.log) + '<button class="btn main wide" data-a="close">Close</button>'); },
     log: function (v) { sheet(paper(logs[+v], '<button class="btn main wide" data-a="close">Close</button>')); },
-    peek: function () { sheet('<h2>Running count ' + signed(rc) + '</h2><p>True count ' + signed(tc()) + ', with ' + (shoe.length ? shoe.length / 52 : E.DECKS).toFixed(1) + ' decks left.</p><p class="dim">Rule of thumb: bet your minimum until the true count passes +1, then add one unit for each point above it.</p><button class="btn main wide" data-a="close">Close</button>'); },
+    peek: function () { sheet('<h2>Running count ' + signed(rc) + '</h2><p>True count ' + signed(tc()) + ', with ' + (shoe.length ? shoe.length / 52 : S.set.decks).toFixed(1) + ' decks left.</p><p class="dim">Suggested bet: ' + money(E.gradeBet(5, S.set.unit, tc(), Math.max(5, S.bank)).best) + '. Bet one ' + money(S.set.unit) + ' unit up to a true count of +1, then one unit per point, up to 8.</p><button class="btn main wide" data-a="close">Close</button>'); },
     settings: function () { sheet(settingsSheet()); },
     set: function (v, el) {
-      S.set[el.getAttribute('data-k')] = JSON.parse(v); save(); rebuild();
+      var k = el.getAttribute('data-k'); S.set[k] = JSON.parse(v); save(); rebuild();
+      if (k === 'decks' || needShuffle()) newShoe();
+      if (k === 'sound') sound('right');
       var y = $('sheet').scrollTop; $('sheet').innerHTML = settingsSheet(); $('sheet').scrollTop = y; render();
     },
     help: function () { sheet(helpHtml()); },
     reset: function (v, el) {
-      if (el.dataset.sure) { S = fresh(); S.intro = true; save(); rebuild(); D = { on: false, focus: 'smart' }; shoe = []; rc = 0; closeSheet(); DO.bet(); }
+      if (el.dataset.sure) { S = fresh(); S.intro = true; save(); rebuild(); D = { on: false, focus: 'smart', len: 20 }; shoe = []; rc = 0; closeSheet(); DO.bet(); }
       else { el.dataset.sure = 1; el.textContent = 'Tap again to erase everything'; el.style.color = 'var(--pen)'; }
     },
     close: closeSheet,
     focus: function (v) { D.focus = v; render(); },
-    start: function () { D = { on: true, focus: D.focus, log: [] }; nextQ(); render(); $('screen').scrollTop = 0; },
+    start: function () { begin('drill'); },
+    exam: function () { begin('exam', examCells()); },
+    lesson: function (v) { D.on = false; L = { i: +v, p: 0 }; render(); $('screen').scrollTop = 0; },
+    page: function () { if (L.p + 1 < LESSONS[L.i].pages.length) { L.p++; render(); } else { var i = L.i; L = null; begin('lesson', LESSONS[i].quiz, i); } },
+    leave: function () { L = null; render(); },
+    day: function (v) { picked = +v; render(); }, days: function () { tableView = !tableView; render(); },
     fix: function () { D.focus = 'smart'; tab = 'drill'; DO.start(); },
     quit: function () { D.on = false; render(); },
     step: function (v) { guess += +v; $('guess').textContent = signed(guess); },
@@ -513,15 +724,16 @@
   addEventListener('resize', function () { if (tab === 'play') render(); });
   window.onBack = function () {
     if (closer) { closeSheet(); return true; }
+    if (tab === 'drill' && L) { DO.leave(); return true; }
     if (tab === 'drill' && D.on) { DO.quit(); return true; }
     if (tab === 'count' && C.mode !== 'menu') { DO.cmenu(); return true; }
     if (tab !== 'play') { go('play'); return true; }
     return false;
   };
-  render();
+  newShoe(); render();
   if (!S.intro) { S.intro = true; save(); sheet(helpHtml(true)); }
 
   // Lets the browser test stack the shoe and read state.
-  window.__game = { get S() { return S; }, get G() { return G; }, get rc() { return rc; }, get busy() { return busy; }, get D() { return D; }, get C() { return C; },
-    stack: function (names) { while (shoe.length < 100) shoe = shuffled(6); names.slice().reverse().forEach(function (r) { shoe.push(mk(RANKS.indexOf(r), rnd(4))); }); } };
+  window.__game = { get S() { return S; }, get G() { return G; }, get rc() { return rc; }, get shoe() { return shoe; }, get busy() { return busy; }, get D() { return D; }, get C() { return C; }, get model() { return model; }, late: function () { D.ends = 0; },
+    stack: function (names) { if (shoe.length < 100) newShoe(); names.slice().reverse().forEach(function (r) { shoe.push(mk(RANKS.indexOf(r), rnd(4))); }); } };
 })();
