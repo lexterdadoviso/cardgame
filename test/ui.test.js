@@ -22,13 +22,13 @@ async function open(save, size = { width: 384, height: 780 }) {
 const stack = (p, c) => p.evaluate(x => __game.stack(x), c); // order: you, dealer up, you, hole, then draws
 const bank = p => p.evaluate(() => __game.S.bank);
 
-test.describe('app', { concurrency: 4 }, () => {
+test.describe('app', { concurrency: 3 }, () => {
 test('intro, wrong play is graded and explained, result pays', async () => {
   const p = await open({ intro: false });
   await p.shot('intro'); await p.a('close'); await p.waitForTimeout(250); await p.shot('bet');
   await stack(p, ['10', '6', '4', '10', '10', '5']); await p.a('deal'); await p.until('play'); await p.shot('play');
   await p.a('act', 'H'); await p.waitForSelector('#sheet.open');
-  assert.match(await p.textContent('#sheet'), /The play was stand/); await p.shot('wrong');
+  assert.match(await p.textContent('#sheet'), /Best move: stand/); await p.shot('wrong');
   await p.a('close'); await p.until('over');
   assert.equal(await bank(p), 975); await p.shot('over');
   await p.a('review'); await p.shot('review'); assert.deepEqual(p.errors, []);
@@ -95,7 +95,7 @@ test('bet sizing is graded against the count', async () => {
   const p = await open({ bank: 5000, bet: 500, set: { count: true } });
   await stack(p, ['10', '9', 'K', '8']); await p.a('deal'); await p.waitForSelector('#sheet.open');
   assert.match(await p.textContent('#sheet'), /Better bet: \$25/); await p.shot('bet-grade'); await p.a('close'); await p.until('play');
-  await p.a('act', 'S'); await p.until('over'); await p.a('review'); assert.match(await p.textContent('#sheet'), /Bet \$500 at true count/); assert.deepEqual(p.errors, []);
+  await p.a('act', 'S'); assert.match(await p.textContent('#stamp'), /Best move: stand/); await p.shot('stamp'); await p.until('over'); await p.a('review'); assert.match(await p.textContent('#sheet'), /Bet \$500 at true count/); assert.deepEqual(p.errors, []);
 });
 test('6 to 5 blackjack pays $30 on $25', async () => {
   const p = await open({ set: { bj: 1.2 } });

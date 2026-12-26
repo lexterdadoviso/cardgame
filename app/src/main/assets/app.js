@@ -114,10 +114,10 @@
     var c = closer; closer = null; if (c) c(v);
   }
   var stampT;
-  function stamp(letter) {
+  function stamp(letter, text) {
     sound('right');
-    $('stamp').innerHTML = mark(letter); $('stamp').className = 'show';
-    clearTimeout(stampT); stampT = setTimeout(function () { $('stamp').className = ''; }, 650);
+    $('stamp').innerHTML = mark(letter) + (text ? '<p>' + text + '</p>' : ''); $('stamp').className = 'show';
+    clearTimeout(stampT); stampT = setTimeout(function () { $('stamp').className = ''; }, text ? 1300 : 650);
   }
   function buzz(ms) { sound('wrong'); if (navigator.vibrate) navigator.vibrate(ms); }
 
@@ -135,9 +135,9 @@
     return '<p>Count adjustment: ' + E.NAMES[g.index.action].toLowerCase() + ' here when the true count is ' + g.index.dir + ' ' + signed(g.index.index) + '.</p>';
   }
   function paper(g, btn) {
-    if (g.key === 'INS') return '<div class="row"><div><h2>' + (g.ok ? 'Right call on insurance' : 'The play was ' + (g.best === 'N' ? 'no insurance' : 'insurance')) + '</h2><p class="dim">Dealer showing an ace</p></div>' + mark(g.grade) + '</div><p>' + g.why + '</p>' + btn;
+    if (g.key === 'INS') return '<div class="row"><div><h2>' + (g.ok ? 'Right call on insurance' : 'Best move: ' + (g.best === 'N' ? 'no insurance' : 'insurance')) + '</h2><p class="dim">Dealer showing an ace</p></div>' + mark(g.grade) + '</div><p>' + g.why + '</p>' + btn;
     if (g.key === 'BET') return betPaper(g) + btn;
-    var head = g.ok ? E.NAMES[g.chosen] + ' was right' : 'The play was ' + E.NAMES[g.best].toLowerCase();
+    var head = g.ok ? E.NAMES[g.chosen] + ' was right' : 'Best move: ' + E.NAMES[g.best].toLowerCase();
     var act = g.viaIndex ? 'You used the count: ' + E.NAMES[g.chosen].toLowerCase() + ' beats the basic play here.' : E.explain(model, g.key, g.best, g.allowed);
     return '<div class="row"><div><h2>' + head + '</h2><p class="dim">' + E.describe(g.key) + (g.ok ? '' : g.chosen === 'T' ? '. You ran out of time.' : '. You chose ' + E.NAMES[g.chosen].toLowerCase() + '.') + '</p></div>' + mark(g.grade) + '</div>' +
       '<p>' + act + '</p>' + evBars(g) + (g.ok || g.chosen === 'T' ? '' : '<p>That choice costs about <b>' + (g.loss < 0.005 ? 'under $1' : money(Math.max(1, Math.round(g.loss * 100)))) + ' per $100 bet</b> on average, whatever happens this time.</p>') + indexNote(g) + btn;
@@ -247,7 +247,7 @@
   async function judged(g) {
     record(g, 'play'); G.log.push(g);
     if (S.set.feedback !== 'now') return;
-    if (g.ok) stamp('A+'); else { buzz(40); await sheet(paper(g, CONT)); }
+    if (g.ok) stamp('A+', 'Best move: ' + (g.key === 'INS' ? (g.best === 'I' ? 'take insurance' : 'no insurance') : E.NAMES[g.chosen].toLowerCase())); else { buzz(40); await sheet(paper(g, CONT)); }
   }
   async function afterPeek() {
     var dBJ = E.total(vals(G.dealer)).t === 21, pBJ = E.total(vals(G.hands[0].cards)).t === 21;

@@ -83,7 +83,8 @@ nav .on{color:var(--gold)}
 .ev span:nth-child(3n){text-align:right}
 .log{border-top:1px solid var(--rule);padding:10px 0;display:flex;gap:12px;align-items:baseline;width:100%;text-align:left;min-height:44px}
 .log b{width:34px;flex:none;color:var(--pen);font:italic 700 20px var(--serif)}.log b.ok{color:var(--good)}.log span{flex:1}
-#stamp{position:fixed;left:50%;top:44%;transform:translate(-50%,-50%) scale(1.3);opacity:0;pointer-events:none;background:var(--paper);border-radius:14px;padding:6px 14px;transition:opacity .15s,transform .15s}
+#stamp{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%) scale(1.3);opacity:0;pointer-events:none;background:var(--paper);border-radius:14px;padding:6px 14px;transition:opacity .15s,transform .15s}
+#stamp .mark{margin:0 auto}#stamp p{color:var(--ink);font-weight:600;white-space:nowrap;padding:2px 4px 4px}
 #stamp.show{opacity:1;transform:translate(-50%,-50%)}
 /* chart and report */
 .chart{display:grid;grid-template-columns:44px repeat(10,1fr);gap:2px;font-size:13px;text-align:center}
