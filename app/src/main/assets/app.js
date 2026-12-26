@@ -287,7 +287,7 @@
     if (busy || G.phase !== 'ins') return;
     busy = true;
     var should = S.set.count && tc() >= E.insuranceIndex(S.set.decks), ok = take === should, half = G.hands[0].bet / 2;
-    var g = { key: 'INS', chosen: take ? 'I' : 'N', best: should ? 'I' : 'N', ok: ok, loss: ok ? 0 : 0.037, stake: G.hands[0].bet, grade: ok ? 'A+' : 'C', score: ok ? 100 : 60,
+    var g = { key: 'INS', chosen: take ? 'I' : 'N', best: should ? 'I' : 'N', ok: ok, loss: ok ? 0 : 0.037, stake: G.hands[0].bet, grade: ok ? 'A+' : 'C', score: ok ? 100 : E.SCORE.C,
       why: should ? 'At this count, over a third of the remaining cards are tens, so insurance pays for itself.' :
         'Insurance is a separate bet that the hole card is a ten. It pays 2 to 1, but only about 4 cards in 13 are tens, so it loses about 7¢ per dollar. That holds even when you have blackjack.' };
     if (take) { G.ins = half; S.bank -= half; }

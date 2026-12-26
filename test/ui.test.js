@@ -57,6 +57,11 @@ for (const size of [{ width: 384, height: 780 }, { width: 320, height: 520 }]) t
   await p.fits(); await p.shot('split-' + size.width);
   assert.equal(await p.evaluate(() => __game.G.hands.length), 4); assert.deepEqual(p.errors, []);
 });
+test('result line shows the same grade as the correction', async () => {
+  const p = await open({});
+  await stack(p, ['7', '8', '8', 'A']); await p.a('deal'); await p.until('play'); await p.a('act', 'S'); await p.waitForSelector('#sheet.open');
+  assert.equal(await p.textContent('#sheet .mark'), 'D'); await p.a('close'); await p.until('over'); assert.match(await p.textContent('.mid'), /Decision grade: D/);
+});
 test('double blackjack is a push, and a late tap does not skip the result', async () => {
   const p = await open({});
   await stack(p, ['10', 'K', 'A', 'A']); await p.a('deal');

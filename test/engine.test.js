@@ -82,3 +82,4 @@ test('bets are graded against the count', () => {
   assert.equal(g(25, -3), 'A+'); assert.equal(g(100, 4), 'A+'); assert.equal(g(25, 5), 'D'); assert.equal(g(500, 0), 'F'); assert.equal(g(50, 0), 'B');
   assert.equal(g(40, 6, 40), 'A+'); // all you have left
 });
+test('one decision averages to its own letter', () => { for (const g in E.SCORE) assert.equal(E.letter(E.SCORE[g]), g); });

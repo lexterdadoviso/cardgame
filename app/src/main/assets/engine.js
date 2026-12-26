@@ -164,7 +164,8 @@
     return b;
   }
 
-  var SCORE = { 'A+': 100, B: 80, C: 60, D: 35, F: 0 };
+  // Each score sits inside its own letter's band in letter(), so an average of one is unchanged.
+  var SCORE = { 'A+': 100, B: 85, C: 75, D: 65, F: 0 };
   function gradeLoss(loss) {
     return loss < 0.02 ? 'B' : loss < 0.06 ? 'C' : loss < 0.15 ? 'D' : 'F';
   }
