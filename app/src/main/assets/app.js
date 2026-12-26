@@ -81,15 +81,64 @@
     report: svg('<path d="M6 3h9l4 4v14H6z"/><path d="M9 13l2.500 2.500L16 10"/>'),
     gear: svg('<path d="M4 7h9M18 7h2M4 17h2M11 17h9"/><circle cx="15.500" cy="7" r="2.500"/><circle cx="8.500" cy="17" r="2.500"/>')
   };
+  var AICON = {
+    H: svg('<path d="M12 5v14M5 12h14"/>'), S: svg('<path d="M5 12h14"/>'), D: svg('<rect x="3" y="8" width="11" height="12" rx="2"/><path d="M10 4.500h9a1.500 1.500 0 0 1 1.500 1.500v10"/>'),
+    P: svg('<path d="M12 20v-7L5 5M12 13l7-8M5 10V5h5M14 5h5v5"/>'), R: svg('<path d="M6 21V4M6 4.500c4-2 7 2 12 0v9c-5 2-8-2-12 0"/>')
+  };
   function mark(letter) {
-    return '<div class="mark' + (/^A/.test(letter) ? ' ok' : '') + '">' + letter +
+    return '<div class="mark' + (/^A/.test(letter) ? ' ok' : /^B/.test(letter) ? ' mid2' : '') + '">' + letter +
       '<svg viewBox="0 0 72 66" aria-hidden="true"><path d="M50 7C30 1 5 12 5 35s22 28 38 25 27-18 23-34S44 3 24 10"/></svg></div>';
+  }
+  /* ---------- drawn cards and chips ---------- */
+  var SUIT_ID = { '♠': 's', '♥': 'h', '♦': 'd', '♣': 'c' };
+  function use(id, x, y, w, h, extra) { return '<use href="#' + id + '" x="' + (x - w / 2) + '" y="' + (y - h / 2) + '" width="' + w + '" height="' + h + '"' + (extra || '') + '/>'; }
+  /* Pip positions on a 100 x 140 card; the lower half is drawn upside down. */
+  var PIPS = { 2: [[50, 28], [50, 112]], 3: [[50, 28], [50, 70], [50, 112]], 4: 1, 5: 1, 6: 1, 7: 1, 8: 1, 9: 1, 10: 1 };
+  (function () {
+    var L = 36, R = 64, col = function (ys) { return ys.reduce(function (a, y) { return a.concat([[L, y], [R, y]]); }, []); };
+    var two = col([28, 112]), three = col([28, 70, 112]), four = col([25, 55, 85, 115]);
+    PIPS[4] = two; PIPS[5] = two.concat([[50, 70]]); PIPS[6] = three; PIPS[7] = three.concat([[50, 49]]);
+    PIPS[8] = three.concat([[50, 49], [50, 91]]); PIPS[9] = four.concat([[50, 70]]); PIPS[10] = four.concat([[50, 40], [50, 100]]);
+  })();
+  function cardArt(c) {
+    var id = 's-' + SUIT_ID[c.s];
+    if (c.r === 'A') return use(id, 50, 72, 50, 50);
+    if (c.v === 10 && c.r !== '10') {
+      var half = use(c.r === 'K' ? 'crown' : c.r === 'Q' ? 'tiara' : 'cap', 50, 38, 36, 22, ' class="gold"') + use(id, 50, 59, 19, 19);
+      return '<rect class="frame" x="27" y="18" width="46" height="104" rx="4"/><path class="frame" d="M27 70h46"/><path class="gold" d="M50 64.500l5.500 5.500-5.500 5.500-5.500-5.500z"/>' + half + '<g transform="rotate(180 50 70)">' + half + '</g>';
+    }
+    var size = c.v > 8 ? 18 : c.v > 6 ? 21 : 24;
+    return PIPS[c.v].map(function (p) { return use(id, p[0], p[1], size, size, p[1] > 71 ? ' transform="rotate(180 ' + p[0] + ' ' + p[1] + ')"' : ''); }).join('');
   }
   function cardHtml(c, hidden) {
     var cls = c.flip ? ' flip' : c.fresh ? ' in' : ''; c.fresh = c.flip = false;
-    if (hidden) return '<div class="card back' + cls + '" role="img" aria-label="Face-down card"></div>';
-    var red = c.s === '♥' || c.s === '♦';
-    return '<div class="card' + (red ? ' red' : '') + cls + '" role="img" aria-label="' + c.r + c.s + '"><i>' + c.r + '<small>' + c.s + '\uFE0E</small></i><u>' + c.s + '\uFE0E</u></div>';
+    if (hidden) return '<div class="card back' + cls + '" role="img" aria-label="Face-down card"><svg viewBox="0 0 100 140"><rect x="9" y="9" width="82" height="122" rx="6"/><path d="M50 34L76 70 50 106 24 70z"/>' + use('s-s', 50, 70, 26, 26) + '</svg></div>';
+    var red = c.s === '♥' || c.s === '♦', id = 's-' + SUIT_ID[c.s];
+    var index = '<text x="13" y="25"' + (c.r === '10' ? ' textLength="21" lengthAdjust="spacingAndGlyphs"' : '') + '>' + c.r + '</text>' + use(id, 13, 36, 14, 14);
+    // Large art for full-size cards, a big simple face for small ones: CSS shows one of them.
+    return '<div class="card' + (red ? ' red' : '') + cls + '" role="img" aria-label="' + c.r + c.s + '"><svg viewBox="0 0 100 140" aria-hidden="true"><g class="full">' + index + '<g transform="rotate(180 50 70)">' + index + '</g>' + cardArt(c) + '</g>' +
+      '<g class="mini"><text x="25" y="46"' + (c.r === '10' ? ' textLength="42" lengthAdjust="spacingAndGlyphs"' : '') + '>' + c.r + '</text>' + use(id, 25, 68, 30, 30) + use(id, 66, 104, 50, 50) + '</g></svg></div>';
+  }
+  var CHIP = { 5: '#B3402F', 25: '#2B7A55', 100: '#262C30', 500: '#6E4190' };
+  function chipFace(v) {
+    var spots = [0, 60, 120, 180, 240, 300].map(function (d) { return '<path d="M43 4.300A46 46 0 0 1 57 4.300L55 17.500A33 33 0 0 0 45 17.500z" transform="rotate(' + d + ' 50 50)"/>'; }).join('');
+    return '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46.500" fill="' + CHIP[v] + '"/><g fill="#F6F0E2">' + spots + '</g><circle cx="50" cy="50" r="31" fill="none" stroke="#F6F0E2" stroke-width="1.500" stroke-dasharray="3 3"/><text x="50" y="60" class="cv">' + v + '</text></svg>';
+  }
+  /* A bet as a stack of chips, biggest at the bottom. */
+  function stack(amount, max) {
+    var list = [], left = Math.max(5, Math.round(amount / 5) * 5);
+    [500, 100, 25, 5].forEach(function (v) { while (left >= v) { list.push(v); left -= v; } });
+    list = list.slice(0, max || 7);
+    var h = 30 + list.length * 7;
+    return '<svg class="stack" style="aspect-ratio:64/' + h + '" viewBox="0 0 64 ' + h + '" aria-hidden="true"><ellipse cx="32" cy="' + (h - 13) + '" rx="31" ry="12" fill="rgba(0,0,0,.28)"/>' + list.map(function (v, i) {
+      var y = h - 17 - i * 7;
+      return '<path d="M3 ' + (y - 4) + 'v6a29 11.500 0 0 0 58 0v-6z" fill="' + CHIP[v] + '"/><path d="M10 ' + (y + 4) + 'l6 3v5.500l-6-3zM28 ' + (y + 7.5) + 'h8v6h-8zM54 ' + (y + 4) + 'l-6 3v5.500l6-3z" fill="#F6F0E2"/><ellipse cx="32" cy="' + (y - 4) + '" rx="29" ry="11.500" fill="' + CHIP[v] + '" stroke="rgba(246,240,226,.35)"/><ellipse cx="32" cy="' + (y - 4) + '" rx="19" ry="7" fill="none" stroke="#F6F0E2" stroke-width="1.200" stroke-dasharray="3 2.500"/>';
+    }).join('') + '</svg>';
+  }
+  /* The rules printed on the felt, as on a real table. */
+  function feltText() {
+    var pays = 'BLACKJACK PAYS ' + (S.set.bj === 1.5 ? '3 TO 2' : '6 TO 5'), soft = 'Dealer ' + (S.set.h17 ? 'hits' : 'stands on') + ' soft 17';
+    return '<svg class="felt" viewBox="0 0 340 62" role="img" aria-label="' + pays.toLowerCase() + '. ' + soft + '"><defs><path id="arc1" d="M10 8Q170 56 330 8"/><path id="arc2" d="M40 32Q170 72 300 32"/></defs><text class="f1"><textPath href="#arc1" startOffset="50%" text-anchor="middle">' + pays + '</textPath></text><text class="f2"><textPath href="#arc2" startOffset="50%" text-anchor="middle">' + soft + '</textPath></text></svg>';
   }
   var SUITS = ['♠', '♥', '♦', '♣'], RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
   function mk(i, s) { return { r: RANKS[i], s: SUITS[s], v: Math.min(10, i + 1), fresh: true }; }
@@ -152,7 +201,7 @@
   function logList(list) {
     logs = list;
     return '<div>' + list.map(function (g, i) {
-      return '<button class="log" data-a="log" data-v="' + i + '"><b class="' + (g.ok ? 'ok' : '') + '">' + g.grade + '</b><span>' +
+      return '<button class="log" data-a="log" data-v="' + i + '"><b class="' + (g.ok ? 'ok' : g.grade === 'B' ? 'mid2' : '') + '">' + g.grade + '</b><span>' +
         (g.key === 'BET' ? 'Bet ' + money(g.chosen) + ' at true count ' + signed(g.tc) : g.key === 'INS' ? 'Insurance: ' + (g.chosen === 'I' ? 'took it' : 'declined') : E.describe(g.key) + ': ' + (g.chosen === 'T' ? 'out of time' : E.NAMES[g.chosen].toLowerCase())) +
         (g.ok || g.key === 'INS' ? '' : g.key === 'BET' ? '<br><span class="small dim">Best: ' + money(g.best) + '</span>' : '<br><span class="small dim">Best: ' + E.NAMES[g.best].toLowerCase() + '</span>') + '</span></button>';
     }).join('') + '</div>';
@@ -319,7 +368,7 @@
       h.res = h.gaveUp ? 'Gave up' : t > 21 ? 'Bust' : nat && dealerBJ ? 'Push' : nat ? 'BJ' : dealerBJ ? 'Lost' : dt > 21 || t > dt ? 'Won' : t === dt ? 'Push' : 'Lost';
     }); });
     if (G.ins) { if (dealerBJ) { S.bank += G.ins * 3; net += G.ins * 2; } else net -= G.ins; }
-    G.msg = (dealerBJ ? 'Dealer has blackjack. ' : '') + (net > 0 ? 'You win ' + money(net) : net < 0 ? 'You lose ' + money(-net) : 'You break even');
+    G.net = net; G.fresh = true; G.msg = (dealerBJ ? 'Dealer has blackjack. ' : '') + (net > 0 ? 'You win ' + money(net) : net < 0 ? 'You lose ' + money(-net) : 'You break even');
     G.phase = 'over'; busy = false; if (net > 0) sound('win');
     // Shuffle now rather than at the next deal, so a bet is never sized on a count that is about to reset.
     var shuffledNow = needShuffle(); if (shuffledNow) { newShoe(); G.note = 'New shoe. The count is back to 0.'; }
@@ -340,12 +389,15 @@
     await sheet('<div class="row"><div><h2>' + (guess === rc ? 'Exactly right' : 'The count is ' + signed(rc)) + '</h2><p class="dim">You said ' + signed(guess) + '. True count ' + signed(tc()) + ' with ' + (shoe.length / 52).toFixed(1) + ' decks left.</p></div>' + mark(g) + '</div>' + CONT);
   }
 
+  function cardWidth(extra) {
+    var low = innerHeight <= 660, spare = innerHeight - 57 - 56 - (low ? 126 : 146) - 26 - 76 - (low ? 48 : 70) - extra - (low ? 8 : 24);
+    return Math.round(Math.max(28, Math.min(94, (Math.min(innerWidth, 560) - 40) / 3.4, spare / 2.8)));
+  }
   function renderPlay() {
     if (tab !== 'play') return;
     var over = G.phase === 'over', idle = G.phase === 'bet', multi = G.hands.length > 1;
     // Cards take whatever height is left after the fixed parts of the table.
-    var acts = innerHeight <= 660 ? 126 : 140, spare = innerHeight - 57 - 56 - acts - 26 - 76 - (innerHeight <= 660 ? 48 : 62) - (G.bots.length ? (innerHeight <= 660 ? 56 : 74) : 0) - 8;
-    var cw = Math.round(Math.max(28, Math.min(76, spare / 2.8))), scale = G.hands.length > 2 ? 0.62 : multi ? 0.84 : 1;
+    var cw = cardWidth(G.bots.length ? (innerHeight <= 660 ? 56 : 74) : 0), scale = G.hands.length > 2 ? 0.62 : multi ? 0.84 : 1;
     // Fit every hand on the row: the width left per hand limits the card size.
     if (multi) {
       var room = (Math.min(innerWidth, 560) - 16 - G.hands.length * 26) / G.hands.length;
@@ -353,10 +405,11 @@
       scale = Math.min(scale, room / (1 + (Math.max(2, most) - 1) * 0.48) / cw);
     }
     var recent = S.log.filter(function (x) { return x.f === 'play'; }).slice(-100);
-    var h = '<div class="bar"><div><span>Play chips</span><b class="num">' + money(S.bank) + '</b></div><div><span>Your grade</span><b>' + gradeText(recent) + '</b></div>' +
-      (S.set.count ? '<button class="btn small" style="min-height:44px;padding:0 12px" data-a="peek">Show count</button>' : '') +
+    var h = '<div class="bar"><div><span>Play chips</span><b class="num">' + money(S.bank) + '</b></div><div><span>Your grade</span><b class="gr8">' + gradeText(recent) + '</b></div>' +
+      (S.set.count ? '<button class="btn small" style="min-height:44px;padding:0 12px" data-a="peek" aria-label="Show the count">Count</button>' : '') +
       '<button class="icon" data-a="settings" aria-label="Settings">' + ICON.gear + '</button></div><div class="table" style="--cw:' + cw + 'px">';
-    if (idle) h += '<div class="mid" style="gap:8px"><h1>Every decision gets graded</h1><p class="small dim" style="max-width:300px">Not on whether you won, but on whether you made the right play.</p>' + (S.set.count ? '<p class="small dim">Counting is on. Your unit is ' + money(S.set.unit) + ', and bet sizes are graded too.</p>' : '') + '</div>';
+    if (idle) h += '<div class="seat"><div class="tot">Dealer</div><div class="cards few"><div class="slot"></div><div class="slot"></div></div></div><div class="mid">' + feltText() + '</div>' +
+      '<div class="seat"><div class="spot">' + (S.bet >= 5 ? stack(S.bet) : '<span class="small dim">Tap a chip</span>') + '</div><div class="tot num">' + (S.bet >= 5 ? 'Your bet <b>' + money(S.bet) + '</b>' : 'Place your bet') + '</div>' + (S.set.count ? '<span class="small dim">Unit ' + money(S.set.unit) + ', bets are graded</span>' : '') + '</div>';
     else {
       h += '<div class="seat"><div class="tot">Dealer ' + (G.hole ? '' : totText(G.dealer)) + '</div><div class="cards' + (G.dealer.length < 4 ? ' few' : '') + '">' + G.dealer.map(function (c, i) { return cardHtml(c, i === 1 && G.hole); }).join('') + '</div></div>';
       if (G.bots.length) h += '<div class="bots">' + G.bots.map(function (b, i) {
@@ -365,10 +418,10 @@
             return '<div' + (x.cards.length > 3 ? ' class="many"' : '') + '><div class="cards">' + x.cards.map(function (c) { return cardHtml(c); }).join('') + '</div><span class="num">' + (x.res || (x.cards.length ? E.total(vals(x.cards)).t : '')) + '</span></div>';
           }).join('') + '</div></div>';
       }).join('') + (G.bots.length === 1 ? '<div class="you' + (G.phase === 'play' ? ' turn' : '') + '">You</div>' : '') + '</div>';
-      h += '<div class="mid" aria-live="polite">' + (over ? G.msg : G.phase === 'ins' ? 'Insurance?<span class="small dim">Side bet of ' + money(G.hands[0].bet / 2) + ' that the dealer has blackjack</span>' : '') +
-        (over && G.log.length ? '<span class="small dim">Decision grade: <b style="color:var(--gold)">' + gradeText(G.log.map(function (g) { return { s: g.score }; })) + '</b></span>' : '') + (over && G.note ? '<span class="small dim">' + G.note + '</span>' : '') + '</div>';
+      h += '<div class="mid' + (over ? ' done' + (G.net > 0 ? ' won' : '') + (G.fresh ? ' pop' : '') : '') + '" aria-live="polite">' + (over ? G.msg : G.phase === 'ins' ? 'Insurance?<span class="small dim">Side bet of ' + money(G.hands[0].bet / 2) + ' that the dealer has blackjack</span>' : feltText()) +
+        (over && G.log.length ? '<span class="small dim">Decision grade: <b style="color:var(--gold)">' + gradeText(G.log.map(function (g) { return { s: g.score }; })) + '</b></span>' : '') + (over && G.net > 0 ? '<span class="pay' + (G.fresh ? ' pop' : '') + '">' + stack(G.net, 5) + '</span>' : '') + (over && G.note ? '<span class="small dim">' + G.note + '</span>' : '') + '</div>';
       h += '<div class="hands' + (multi ? ' multi' : '') + (over ? ' over' : '') + '" style="' + (multi ? 'gap:4px;' : '') + '--cw:' + Math.round(cw * scale) + 'px">' + G.hands.map(function (x, i) {
-        var res = over ? '<span class="res ' + (x.net > 0 ? 'win' : x.net < 0 ? 'lose' : '') + '">' + x.res + '</span>' : '<span class="small dim num">' + money(x.bet) + (x.dbl ? ' doubled' : '') + '</span>';
+        var res = over ? '<span class="res ' + (x.net > 0 ? 'win' : x.net < 0 ? 'lose' : '') + '">' + x.res + '</span>' : '<span class="betline num">' + stack(x.bet, 3) + money(x.bet) + (x.dbl ? ' doubled' : '') + '</span>';
         return '<div class="hand seat' + (i === G.active ? ' active' : '') + '"><div class="cards' + (!multi && x.cards.length < 4 ? ' few' : '') + '">' + x.cards.map(function (c) { return cardHtml(c); }).join('') + '</div><div class="tot" style="margin-top:6px">' + totText(x.cards) + '</div>' + res + '</div>';
       }).join('') + '</div>';
     }
@@ -376,7 +429,7 @@
     if (idle && S.bank < 5) h += '<p style="text-align:center">You’re out of chips. They’re free, so take some more.</p><button class="btn main" data-a="refill">Get ' + money(START) + ' in chips</button>';
     else if (idle) {
       if (S.bet > S.bank) S.bet = Math.floor(S.bank / 5) * 5;
-      h += '<div class="chips">' + [5, 25, 100, 500].map(function (c) { return '<button class="chip num" data-a="chip" data-v="' + c + '" aria-label="Add ' + c + ' dollars">' + c + '</button>'; }).join('') + '</div>' +
+      h += '<div class="chips">' + [5, 25, 100, 500].map(function (c) { return '<button class="chip num" data-a="chip" data-v="' + c + '" aria-label="Add ' + c + ' dollars">' + chipFace(c) + '</button>'; }).join('') + '</div>' +
         '<div class="g"><button class="btn" style="flex:.5" data-a="clear">Clear</button><button class="btn main num" data-a="deal"' + (S.bet < 5 ? ' disabled' : '') + '>Deal ' + money(S.bet) + '</button></div>';
     } else if (over) {
       var can = S.bank >= S.bet && S.bet >= 5;
@@ -385,9 +438,10 @@
     } else if (G.phase === 'ins') h += '<div class="g"><button class="btn" data-a="ins" data-v="1">Take insurance</button><button class="btn" data-a="ins" data-v="0">No insurance</button></div>';
     else h += actionButtons(G.phase === 'play' && !busy ? allowedNow() : [], 'act');
     $('screen').innerHTML = h + '</div>';
+    G.fresh = false;
   }
   function actionButtons(allowed, name) {
-    var b = function (a) { return '<button class="btn" data-a="' + name + '" data-v="' + a + '"' + (allowed.indexOf(a) < 0 ? ' disabled' : '') + '>' + E.NAMES[a] + '</button>'; };
+    var b = function (a) { return '<button class="btn" data-a="' + name + '" data-v="' + a + '"' + (allowed.indexOf(a) < 0 ? ' disabled' : '') + '><span class="ai t' + a + '">' + AICON[a] + '</span>' + E.NAMES[a] + '</button>'; };
     return '<div class="g">' + b('H') + b('S') + '</div><div class="g">' + b('D') + b('P') + (S.set.surrender ? b('R') : '') + '</div>';
   }
 
@@ -568,7 +622,7 @@
     }
     var x = l.ask[L.q], done = L.picked !== null;
     if (x.c && !L.cards) L.cards = x.c.map(function (r) { return mk(RANKS.indexOf(r), rnd(4)); });
-    $('screen').innerHTML = top('Question ' + (L.q + 1) + ' of ' + l.ask.length) + '<div class="page" style="flex:1 0 auto">' + (x.c ? '<div class="cards few" style="margin:8px 0 16px">' + L.cards.map(function (c) { return cardHtml(c); }).join('') + '</div>' : '') +
+    $('screen').innerHTML = top('Question ' + (L.q + 1) + ' of ' + l.ask.length) + (x.c ? '<div class="stage"><div class="cards few">' + L.cards.map(function (c) { return cardHtml(c); }).join('') + '</div></div>' : '') + '<div class="page" style="flex:1 0 auto">' +
       '<h1 style="font-size:22px">' + x.q + '</h1><div class="opts">' + x.o.map(function (o, i) {
         return '<button class="btn wide' + (done && i === x.a ? ' yes' : done && i === L.picked ? ' no' : '') + '" data-a="pick" data-v="' + i + '"' + (done ? ' disabled' : '') + '>' + (done && i === x.a ? '✓ ' : done && i === L.picked ? '✗ ' : '') + o + '</button>';
       }).join('') + '</div>' + (done ? '<p aria-live="polite" style="font-size:18px"><b>' + (L.picked === x.a ? 'Right.' : 'The answer is “' + x.o[x.a] + '”.') + '</b> ' + x.w + '</p>' : '') + '</div>' +
@@ -578,23 +632,25 @@
     var l = LESSONS[L.i], p = l.pages[L.p];
     if (L.q !== undefined) return renderAsk(l);
     $('screen').innerHTML = '<div class="bar"><div><span>' + l.t + '</span><b class="num">' + (L.p + 1) + ' of ' + l.pages.length + '</b></div><button class="btn small" style="min-height:44px" data-a="leave">Close</button></div>' +
-      '<div class="page" style="flex:1 0 auto"><div class="cards few" style="margin:18px 0 26px">' + p[2].map(function (r) { return cardHtml(mk(RANKS.indexOf(r), rnd(4))); }).join('') + '</div><h1>' + p[0] + '</h1><p style="font-size:18px">' + p[1] + '</p></div>' +
+      '<div class="stage"><div class="cards few">' + p[2].map(function (r) { return cardHtml(mk(RANKS.indexOf(r), rnd(4))); }).join('') + '</div></div><div class="page" style="flex:1 0 auto"><div class="dots" aria-hidden="true">' + l.pages.map(function (x, i) { return '<i' + (i === L.p ? ' class="on"' : '') + '></i>'; }).join('') + '</div><h1>' + p[0] + '</h1><p style="font-size:18px">' + p[1] + '</p></div>' +
       '<div class="acts" style="min-height:0"><button class="btn main wide" data-a="page">' + (L.p + 1 < l.pages.length ? 'Next' : l.ask ? 'Answer ' + l.ask.length + ' questions' : 'Try ' + l.quiz.length + ' hands') + '</button></div>';
   }
   function renderDrill() {
     var h;
     if (L) return renderLesson();
     if (D.on) {
-      h = '<div class="bar"><div><span>Hand</span><b class="num">' + Math.min(D.log.length + 1, D.len) + ' of ' + D.len + '</b></div>' + (D.mode === 'exam' ? '<div><span>Exam</span><b>No feedback</b></div>' : '<div><span>Grade so far</span><b>' + gradeText(D.log.map(function (g) { return { s: g.score }; })) + '</b></div>') + '<button class="btn small" style="min-height:44px" data-a="quit">Stop</button></div>' + (D.mode === 'exam' ? '<div class="meter clock"><i id="clock" style="width:100%"></i></div>' : '') +
-        '<div class="table"><div class="seat"><div class="tot">Dealer shows</div><div class="cards">' + cardHtml(D.up) + '</div></div><div class="mid">What’s the play?</div><div class="seat"><div class="cards few">' + D.cards.map(function (c) { return cardHtml(c); }).join('') + '</div><div class="tot" style="margin-top:6px">You have ' + totText(D.cards) + '</div></div></div><div class="acts">' + actionButtons(cellAllowed(D.key), 'answer') + '</div>';
+      h = '<div class="bar"><div><span>Hand</span><b class="num">' + Math.min(D.log.length + 1, D.len) + ' of ' + D.len + '</b></div>' + (D.mode === 'exam' ? '<div><span>Exam</span><b>No hints</b></div>' : '<div><span>Grade so far</span><b>' + gradeText(D.log.map(function (g) { return { s: g.score }; })) + '</b></div>') + '<button class="btn small" style="min-height:44px" data-a="quit">Stop</button></div>' + (D.mode === 'exam' ? '<div class="meter clock"><i id="clock" style="width:100%"></i></div>' : '') +
+        '<div class="table" style="--cw:' + cardWidth(0) + 'px"><div class="seat"><div class="tot">Dealer shows</div><div class="cards">' + cardHtml(D.up) + '</div></div><div class="mid">What’s the play?</div><div class="seat"><div class="cards few">' + D.cards.map(function (c) { return cardHtml(c); }).join('') + '</div><div class="tot" style="margin-top:6px">You have ' + totText(D.cards) + '</div></div></div><div class="acts">' + actionButtons(cellAllowed(D.key), 'answer') + '</div>';
     } else {
       h = '<div class="page">';
       if (D.log && D.log.length === D.len) {
         var miss = D.log.filter(function (g) { return !g.ok; });
         h += '<div class="report"><div class="row"><div>' + (D.mode === 'exam' ? '<p class="small dim">Final exam</p>' : D.mode === 'lesson' ? '<p class="small dim">' + (D.passed ? 'Lesson complete' : 'Not quite. Read it again and retry') + '</p>' : '') + '<h2>' + (D.log.length - miss.length) + ' of ' + D.log.length + ' right</h2><p class="dim">' + (miss.length ? 'Tap a miss to see why.' : 'No mistakes.') + '</p></div>' + mark(gradeText(D.log.map(function (g) { return { s: g.score }; }))) + '</div>' + (miss.length ? '<div style="margin-top:12px">' + logList(miss) + '</div>' : '') + '</div>';
       }
-      var days = streak();
-      h += '<div class="row"><h1>Learn</h1><span class="small dim num">' + (days ? days + (days === 1 ? ' day' : ' days') + ' in a row' : 'Practice today to start a streak') + '</span></div><h2>Basic lessons</h2>' + lessonRows(0, BASIC) + '<h2>Strategy drill</h2><p class="dim">20 quick hands. The ones you get wrong come back until you know them.</p><div class="seg">' +
+      var run = streak(), next = -1; LESSONS.some(function (l, i) { if (!S.lessons[i]) { next = i; return true; } });
+      var week = [6, 5, 4, 3, 2, 1, 0].map(function (i) { var k = dayKey(i), on = (S.days[k] || {}).drill; return '<span class="' + (on ? 'on' : '') + (i ? '' : ' now') + '"><i>' + (on ? '✓' : '') + '</i>' + 'SMTWTFS'[new Date(k + 'T12:00').getDay()] + '</span>'; }).join('');
+      h += '<h1>Learn</h1><div class="hero"><div class="row"><div><p class="small">' + (next < 0 ? 'All lessons done' : next < BASIC ? 'Next basic lesson' : 'Next advanced lesson') + '</p><h2>' + (next < 0 ? 'Prove it in the final exam' : LESSONS[next].t) + '</h2></div><div class="fan">' + [mk(0, 0), mk(12, 1)].map(function (c) { c.fresh = false; return cardHtml(c); }).join('') + '</div></div><button class="btn main wide" data-a="' + (next < 0 ? 'exam' : 'lesson" data-v="' + next) + '">' + (next < 0 ? 'Take the exam' : 'Start lesson') + '</button></div>' +
+        '<div class="week" role="img" aria-label="' + run + ' day streak"><b class="num">' + run + ' <small>' + (run === 1 ? 'day' : 'days') + ' in a row</small></b>' + week + '</div><h2>Basic lessons</h2>' + lessonRows(0, BASIC) + '<h2>Strategy drill</h2><p class="dim">20 quick hands. The ones you get wrong come back until you know them.</p><div class="seg">' +
         [['smart', 'Weak spots'], ['H', 'Hard'], ['S', 'Soft'], ['P', 'Pairs']].map(function (f) { return '<button data-a="focus" data-v="' + f[0] + '" class="' + (D.focus === f[0] ? 'on' : '') + '">' + f[1] + '</button>'; }).join('') + '</div>' +
         '<button class="btn main wide" data-a="start">Start drill</button>' +
         [['H', 'Hard totals'], ['S', 'Soft hands'], ['P', 'Pairs']].map(function (r) { var p = Math.round(share(r[0]) * 100); return '<div><div class="row small" style="margin-bottom:6px"><span>' + r[1] + '</span><span class="dim num">' + p + '% mastered</span></div><div class="meter"><i style="width:' + p + '%"></i></div></div>'; }).join('') +
@@ -632,7 +688,7 @@
   }
   function renderCount() {
     var h, seg = function (name, cur, opts) { return '<div class="seg">' + opts.map(function (o) { return '<button data-a="' + name + '" data-v="' + o[0] + '" class="' + (cur === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('') + '</div>'; };
-    if (C.mode === 'flash') h = '<div class="bar"><div><span>Card</span><b class="num">' + C.i + ' of ' + C.n + '</b></div><button class="btn small" style="min-height:44px" data-a="cmenu">Stop</button></div><div class="flash">' + cardHtml(C.card) + '</div>';
+    if (C.mode === 'flash') h = '<div class="bar"><div><span>Card</span><b class="num">' + C.i + ' of ' + C.n + '</b></div><button class="btn small" style="min-height:44px" data-a="cmenu">Stop</button></div><div class="flash feltbg">' + cardHtml(C.card) + '</div>';
     else if (C.mode === 'ask') h = '<div class="flash"><h1>What’s the count?</h1>' + stepper() + '<button class="btn main" style="width:240px" data-a="checkCount">Check</button></div>';
     else if (C.mode === 'tc') h = '<div class="bar"><div><span>Question</span><b class="num">' + C.q + ' of 10</b></div><div><span>Right</span><b class="num">' + C.right + '</b></div><button class="btn small" style="min-height:44px" data-a="cmenu">Stop</button></div><div class="flash" style="text-align:center"><div><p class="dim">Running count</p><p class="num" style="font:700 52px var(--serif)">' + signed(C.rc) + '</p><p class="dim">with ' + C.decks + (C.decks === 1 ? ' deck' : ' decks') + ' left</p></div><p style="min-height:48px">' +
       (C.picked === null ? 'What’s the true count, rounded down?' : (C.picked === C.real ? 'Right. ' : 'It’s ' + signed(C.real) + '. ') + signed(C.rc) + ' ÷ ' + C.decks + ' = ' + (C.rc / C.decks).toFixed(1).replace('-', '−')) + '</p></div><div class="acts"><div class="g">' + C.opts.map(function (o) { return '<button class="btn num" data-a="tcpick" data-v="' + o + '"' + (C.picked !== null && o !== C.real ? ' disabled' : '') + '>' + signed(o) + '</button>'; }).join('') + '</div></div>';
@@ -641,7 +697,7 @@
       if (C.mode === 'done') h += '<div class="report row"><div><h2>' + (guess === C.real ? 'Exactly right' : 'It was ' + signed(C.real)) + '</h2><p class="dim">You said ' + signed(guess) + ' after ' + C.n + ' cards.</p></div>' + mark(countGrade(guess - C.real)) + '</div>';
       if (C.mode === 'tcdone') h += '<div class="report row"><div><h2>' + C.right + ' of 10 right</h2><p class="dim">True count conversion</p></div>' + mark(E.letter(C.right * 10)) + '</div>';
       h += '<h1>Card counting</h1><p class="dim">Start at 0 and add the value of every card you see. A high count means more tens and aces are left, which favors you. New to this? The advanced lessons in Learn walk you through it.</p>' +
-        '<div class="row" style="text-align:center">' + [['2–6', '+1'], ['7–9', '0'], ['10–A', '−1']].map(function (x) { return '<div class="btn" style="flex:1;padding:8px"><div class="small dim">' + x[0] + '</div><div style="font-size:22px">' + x[1] + '</div></div>'; }).join('') + '</div>' +
+        '<div class="row" style="text-align:center">' + [['2 to 6', '+1', 'pos'], ['7 to 9', '0', ''], ['10 to ace', '−1', 'neg']].map(function (x) { return '<div class="tile ' + x[2] + '"><b>' + x[1] + '</b><span>' + x[0] + '</span></div>'; }).join('') + '</div>' +
         '<h2>Running count</h2>' + seg('speed', C.speed, [[1200, 'Slow'], [800, 'Medium'], [450, 'Fast']]) + seg('ncards', C.n, [[13, '13 cards'], [26, '26 cards'], [51, 'Full deck']]) +
         '<p class="small dim">A full deck always counts to 0, so the last card stays hidden.</p><button class="btn main wide" data-a="startCount">Flash the cards</button>' +
         '<h2>True count</h2><p class="dim">Divide the running count by the decks left. This is the number that changes your bets and plays.</p><button class="btn wide" data-a="startTC">Practice true count</button></div>';
@@ -703,15 +759,19 @@
       pts.map(function (p, i) { var w = 294 / (pts.length - 1); return '<rect data-a="day" data-v="' + i + '" x="' + (p.x - w / 2) + '" y="0" width="' + w + '" height="136"/>'; }).join('') + '</svg>';
     return head + body + '<button class="small dim" style="min-height:44px" data-a="days">' + (tableView ? 'Show graph' : 'Show as table') + '</button></div>';
   }
+  function ring(n, of) {
+    var c = 2 * Math.PI * 24;
+    return '<svg class="ring" viewBox="0 0 60 60" role="img" aria-label="' + n + ' of ' + of + ' goals done"><circle cx="30" cy="30" r="24"/>' + (n ? '<circle class="p" cx="30" cy="30" r="24" stroke-dasharray="' + (c * n / of) + ' ' + c + '" transform="rotate(-90 30 30)"/>' : '') + '<text x="30" y="35">' + n + '/' + of + '</text></svg>';
+  }
   function renderReport() {
     var g = goals(), done = g.filter(function (x) { return x[1]; }).length, last = S.log;
     var rank = ['Beginner', 'Apprentice', 'Regular', 'Sharp', 'Expert', 'Pro', 'Specialist', 'Counter', 'Master'][done];
-    var cat = function (name, f) { var l = last.filter(f); return '<tr><td>' + name + '</td><td class="num">' + (l.length ? Math.round(l.filter(function (x) { return x.s === 100; }).length / l.length * 100) + '% right' : 'No hands yet') + '</td><td>' + gradeText(l) + '</td></tr>'; };
+    var cat = function (name, f) { var l = last.filter(f); return '<tr><td>' + name + '</td><td class="num">' + (l.length ? Math.round(l.filter(function (x) { return x.s === 100; }).length / l.length * 100) + '% right' : 'No hands yet') + '</td><td class="g' + gradeText(l).charAt(0) + '">' + gradeText(l) + '</td></tr>'; };
     var kind = function (c) { return function (x) { return x.k[0] === c && /-/.test(x.k); }; };
     var leaks = Object.keys(S.cells).filter(function (k) { return k !== 'INS' && S.cells[k].run < 2 && S.cells[k].loss > 0; }).sort(function (a, b) { return S.cells[b].loss - S.cells[a].loss; }).slice(0, 4);
     var cost = S.wagered ? S.lost / S.wagered * 100 : 0;
     $('screen').innerHTML = '<div class="page"><div class="row"><h1>Report card</h1><button class="icon" data-a="settings" aria-label="Settings">' + ICON.gear + '</button></div>' +
-      '<div class="report"><div class="row"><div><h2>' + rank + '</h2><p class="dim num">' + S.decisions + ' decisions, ' + (S.decisions ? Math.round(S.right / S.decisions * 100) + '% right' : 'none graded yet') + '</p></div>' + mark(gradeText(last)) + '</div><table>' +
+      '<div class="report"><div class="row">' + ring(done, g.length) + '<div style="flex:1"><h2>' + rank + '</h2><p class="dim num">' + S.decisions + (S.decisions === 1 ? ' decision<br>' : ' decisions<br>') + (S.decisions ? Math.round(S.right / S.decisions * 100) + '% right' : 'none graded yet') + '</p></div>' + mark(gradeText(last)) + '</div><table>' +
       cat('Hard totals', kind('H')) + cat('Soft hands', kind('S')) + cat('Pairs', kind('P')) + cat('Insurance', function (x) { return x.k === 'INS'; }) + cat('Counting', function (x) { return x.k === 'CNT'; }) + cat('Bet sizing', function (x) { return x.k === 'BET'; }) + '</table></div>' +
       trend() + (S.hands ? '<div><h2>What mistakes cost you</h2><p style="margin-top:6px">Over ' + S.hands + (S.hands === 1 ? ' hand' : ' hands') + ', wrong plays cost about <b class="num">$' + cost.toFixed(2) + ' per $100 bet</b>. With perfect play under these rules the house still keeps about $' + (model.edge * 100).toFixed(2) + '.</p></div>' : '') +
       (leaks.length ? '<div><h2>Fix these first</h2>' + leaks.map(function (k) { return '<button class="log" style="border-color:var(--line)" data-a="cell" data-v="' + k + '"><span>' + E.describe(k) + '</span><span class="dim small" style="flex:none">missed ' + (S.cells[k].n - S.cells[k].ok) + ' of ' + S.cells[k].n + '</span></button>'; }).join('') + '<button class="btn main wide" data-a="fix">Drill my weak spots</button></div>' : '') +
@@ -736,7 +796,7 @@
       '<button class="btn wide" data-a="help">How grading works</button>' + (live ? '' : '<button class="btn wide" data-a="reset">Reset all progress</button>') + '<button class="btn main wide" data-a="close">Done</button>';
   }
   function helpHtml(first) {
-    var r = function (g, t) { return '<div class="log" style="cursor:default"><b class="' + (g === 'A+' ? 'ok' : '') + '">' + g + '</b><span>' + t + '</span></div>'; };
+    var r = function (g, t) { return '<div class="log" style="cursor:default"><b class="' + (g === 'A+' ? 'ok' : g === 'B' ? 'mid2' : '') + '">' + g + '</b><span>' + t + '</span></div>'; };
     return '<h2>' + (first ? 'Welcome to the table' : 'How grading works') + '</h2><p>Each decision is compared with the mathematically best play. Mistakes are graded by what they cost on average, not by whether you won the hand.</p><div>' +
       r('A+', 'The best play') + r('B', 'Close call, costs under $2 per $100') + r('C', 'Costs $2 to $6') + r('D', 'Costs $6 to $15') + r('F', 'Costs more than $15') + '</div>' +
       (first ? '<p>New to strategy? Start with the lessons in Learn, then come back and play. Chips are pretend and always free.</p>' : '') + '<button class="btn main wide" data-a="close">' + (first ? 'Start playing' : 'Close') + '</button>';
