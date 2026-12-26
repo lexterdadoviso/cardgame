@@ -1,0 +1,31 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.lexter.blackjackmaster'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.lexter.blackjackmaster'
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+    }
+    signingConfigs {
+        // Shared sideloading key, so every build can update the one already installed.
+        // Not a secret: use a private key before publishing to a store.
+        sideload {
+            storeFile file('sideload.keystore')
+            storePassword 'android'
+            keyAlias 'sideload'
+            keyPassword 'android'
+        }
+    }
+    buildTypes {
+        debug { signingConfig signingConfigs.sideload }
+        release { signingConfig signingConfigs.sideload }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

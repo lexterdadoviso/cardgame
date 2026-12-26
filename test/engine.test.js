@@ -1,0 +1,63 @@
+const test = require('node:test'), assert = require('node:assert');
+const E = require('../app/src/main/assets/engine.js');
+
+// Published six-deck, double-after-split charts. Columns: 2 3 4 5 6 7 8 9 10 A
+const base = {
+  H17: 'SSSSSSSSSS', H16: 'SSSSSHHHHH', H15: 'SSSSSHHHHH', H14: 'SSSSSHHHHH', H13: 'SSSSSHHHHH', H12: 'HHSSSHHHHH',
+  H11: 'DDDDDDDDDH', H10: 'DDDDDDDDHH', H9: 'HDDDDHHHHH', H8: 'HHHHHHHHHH',
+  S20: 'SSSSSSSSSS', S19: 'SSSSSSSSSS', S18: 'SDDDDSSHHH', S17: 'HDDDDHHHHH', S16: 'HHDDDHHHHH', S15: 'HHDDDHHHHH', S14: 'HHHDDHHHHH', S13: 'HHHDDHHHHH',
+  P1: 'PPPPPPPPPP', P10: 'SSSSSSSSSS', P9: 'PPPPPSPPSS', P8: 'PPPPPPPPPP', P7: 'PPPPPPHHHH', P6: 'PPPPPHHHHH', P5: 'DDDDDDDDHH', P4: 'HHHPPHHHHH', P3: 'PPPPPPHHHH', P2: 'PPPPPPHHHH'
+};
+const h17 = { H11: 'DDDDDDDDDD', S19: 'SSSSDSSSSS', S18: 'DDDDDSSHHH' };
+const lsS17 = { H16: 'SSSSSHHRRR', H15: 'SSSSSHHHRH' };
+const lsH17 = { H17: 'SSSSSSSSSR', H16: 'SSSSSHHRRR', H15: 'SSSSSHHHRR', P8: 'PPPPPPPPPR' };
+const variants = [
+  [{ h17: false, surrender: false }, base], [{ h17: true, surrender: false }, { ...base, ...h17 }],
+  [{ h17: false, surrender: true }, { ...base, ...lsS17 }], [{ h17: true, surrender: true }, { ...base, ...h17, ...lsH17 }]
+];
+for (const [rules, chart] of variants) test('matches published chart ' + JSON.stringify(rules), () => {
+  const m = E.build(rules), bad = [];
+  for (const row in chart) E.UPS.forEach((u, i) => {
+    const allowed = ['H', 'S', 'D'].concat(row[0] === 'P' ? 'P' : [], rules.surrender ? 'R' : []);
+    const got = E.bestOf(m.table[row + '-' + u], allowed);
+    if (got !== chart[row][i]) bad.push(`${row} v ${u}: got ${got}, chart ${chart[row][i]} ${JSON.stringify(m.table[row + '-' + u])}`);
+  });
+  assert.deepEqual(bad, []);
+});
+test('house edge is realistic', () => {
+  const e = variants.map(v => E.build(v[0]).edge * 100); console.log(e);
+  assert.ok(e.every(x => x > 0.2 && x < 0.8)); assert.ok(e[1] > e[0] && e[2] < e[0]);
+});
+test('totals', () => {
+  assert.deepEqual(E.total([1, 6]), { t: 17, soft: true });
+  assert.deepEqual(E.total([1, 6, 10]), { t: 17, soft: false });
+  assert.deepEqual(E.total([1, 1, 9]), { t: 21, soft: true });
+});
+const m = E.build({ h17: true, surrender: true });
+test('dealer bust rates match known values', () => {
+  assert.ok(Math.abs(m.dealer[6][0] - 0.44) < 0.01, m.dealer[6][0]);
+  assert.ok(Math.abs(m.dealer[10][0] - 0.23) < 0.01, m.dealer[10][0]);
+});
+test('grading scales with cost and respects available actions', () => {
+  const all = ['H', 'S', 'D'];
+  assert.equal(E.grade(m, 'H20-6', all, 'H').grade, 'F');
+  assert.equal(E.grade(m, 'H16-10', ['H', 'S'], 'H').grade, 'A+');
+  assert.equal(E.grade(m, 'H16-10', ['H', 'S'], 'S').grade, 'B');
+  assert.equal(E.grade(m, 'S18-3', ['H', 'S'], 'S').ok, true); // cannot double with three cards
+});
+test('index plays', () => {
+  assert.equal(E.grade(m, 'H16-10', ['H', 'S'], 'S', 1).viaIndex, true);
+  assert.equal(E.grade(m, 'H16-10', ['H', 'S'], 'S', -1).ok, false);
+  assert.equal(E.grade(m, 'H13-2', ['H', 'S'], 'H', -2).viaIndex, true);
+  assert.equal(E.grade(m, 'H16-10', ['H', 'S', 'D', 'R'], 'R', 5).ok, true);
+});
+test('every reachable cell can be graded and explained', () => {
+  for (const k in m.table) {
+    const allowed = ['H', 'S', 'D', 'R'].concat(k[0] === 'P' ? 'P' : []);
+    for (const al of [allowed, ['H', 'S']]) {
+      const text = E.explain(m, k, E.bestOf(m.table[k], al), al);
+      assert.ok(text.length > 20 && !/undefined|NaN/.test(text), k + text);
+    }
+  }
+  for (let u = 1; u <= 10; u++) { for (let t = 4; t <= 20; t++) assert.ok(m.table[`H${t}-${u}`], t); for (let t = 12; t <= 20; t++) assert.ok(m.table[`S${t}-${u}`]); }
+});
