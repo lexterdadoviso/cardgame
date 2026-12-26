@@ -15,7 +15,7 @@ async function open(save, size = { width: 384, height: 780 }) {
   await p.reload();
   p.a = (a, v) => p.click(`[data-a="${a}"]` + (v === undefined ? '' : `[data-v="${v}"]`));
   p.shot = async n => { if (SHOTS) { await p.waitForTimeout(300); await p.screenshot({ path: `${SHOTS}/${n}.png` }); } };
-  p.until = ph => p.waitForFunction(x => __game.G.phase === x && !__game.busy, ph);
+  p.until = async ph => { await p.waitForFunction(x => __game.G.phase === x && !__game.busy, ph); if (ph === 'over') await p.waitForTimeout(650); };
   p.fits = async () => assert.ok(await p.evaluate(() => { const s = document.getElementById('screen'); return s.scrollWidth <= innerWidth && s.scrollHeight <= s.clientHeight + 1 && (t => { const b = t.getBoundingClientRect(); return [...t.querySelectorAll('.seat,.mid,.bots')].every(x => { const r = x.getBoundingClientRect(); return r.top >= b.top - 1 && r.bottom <= b.bottom + 1; }); })(document.querySelector('.table')); }), 'table overflows');
   return p;
 }
@@ -56,6 +56,14 @@ for (const size of [{ width: 384, height: 780 }, { width: 320, height: 520 }]) t
   }
   await p.fits(); await p.shot('split-' + size.width);
   assert.equal(await p.evaluate(() => __game.G.hands.length), 4); assert.deepEqual(p.errors, []);
+});
+test('double blackjack is a push, and a late tap does not skip the result', async () => {
+  const p = await open({});
+  await stack(p, ['10', 'K', 'A', 'A']); await p.a('deal');
+  await p.waitForFunction(() => __game.G.phase === 'over'); await p.a('bet'); // lands where Stand was
+  assert.equal(await p.evaluate(() => __game.G.phase), 'over'); assert.match(await p.textContent('.mid'), /You break even/);
+  assert.equal(await bank(p), 1000); assert.equal(await p.evaluate(() => __game.S.decisions), 0);
+  await p.waitForTimeout(650); await p.a('bet'); assert.equal(await p.evaluate(() => __game.G.phase), 'bet');
 });
 test('split aces get one card each', async () => {
   const p = await open({});

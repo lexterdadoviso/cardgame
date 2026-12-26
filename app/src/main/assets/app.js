@@ -368,7 +368,7 @@
       h.res = h.gaveUp ? 'Gave up' : t > 21 ? 'Bust' : nat && dealerBJ ? 'Push' : nat ? 'BJ' : dealerBJ ? 'Lost' : dt > 21 || t > dt ? 'Won' : t === dt ? 'Push' : 'Lost';
     }); });
     if (G.ins) { if (dealerBJ) { S.bank += G.ins * 3; net += G.ins * 2; } else net -= G.ins; }
-    G.net = net; G.fresh = true; G.msg = (dealerBJ ? 'Dealer has blackjack. ' : '') + (net > 0 ? 'You win ' + money(net) : net < 0 ? 'You lose ' + money(-net) : 'You break even');
+    G.net = net; G.fresh = true; G.endedAt = Date.now(); G.msg = (dealerBJ ? 'Dealer has blackjack. ' : '') + (net > 0 ? 'You win ' + money(net) : net < 0 ? 'You lose ' + money(-net) : 'You break even');
     G.phase = 'over'; busy = false; if (net > 0) sound('win');
     // Shuffle now rather than at the next deal, so a bet is never sized on a count that is about to reset.
     var shuffledNow = needShuffle(); if (shuffledNow) { newShoe(); G.note = 'New shoe. The count is back to 0.'; }
@@ -868,6 +868,8 @@
   };
   document.addEventListener('click', function (e) {
     var b = e.target.closest('[data-a]');
+    // "Change bet" sits where "Stand" was: ignore a late tap so the result isn't skipped.
+    if (b && e.isTrusted && tab === 'play' && !closer && G.phase === 'over' && Date.now() - G.endedAt < 600 && b.closest('.acts')) return;
     if (b && !b.disabled) DO[b.getAttribute('data-a')](b.getAttribute('data-v'), b);
     else if (e.target.id === 'scrim') closeSheet();
   });
