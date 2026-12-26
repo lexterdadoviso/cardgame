@@ -7,10 +7,10 @@ An offline Android game that teaches perfect blackjack play and grades every dec
 ## What's in it
 
 - **Play**: you against the dealer, with up to four computer players. Each decision is graded A+ to F by what it costs on average, not by whether you won. With card counting on, bet sizes are graded too.
-- **Learn**: six short lessons, a 20-hand drill weighted toward the hands you miss, and a timed 50-hand final exam.
+- **Learn**: six basic lessons, six advanced lessons on card counting, a 20-hand drill weighted toward the hands you miss, and a timed 50-hand final exam.
 - **Count**: Hi-Lo running count and true count practice.
 - **Chart**: the full strategy chart. Tap a square for the reason, or switch to your own progress.
-- **Report**: grades by category and by day, costliest mistakes, practice streak, and seven goals from Beginner to Master.
+- **Report**: grades by category and by day, costliest mistakes, practice streak, and eight goals from Beginner to Master.
 - **Table rules**: 1, 2, 6 or 8 decks, 3:2 or 6:5 blackjack, soft 17, double after split, surrender. The chart and grades follow the rules you pick.
 
 Chips are pretend. The app has no ads, accounts or internet permission. Progress stays on the phone.

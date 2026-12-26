@@ -123,6 +123,38 @@ test('lessons', async () => {
   }
   assert.equal(await p.evaluate(() => Object.keys(__game.S.lessons).length), 6); assert.deepEqual(p.errors, []);
 });
+test('advanced lessons: every page and question, answers agree with the engine', async () => {
+  const p = await open({}, { width: 320, height: 520 }); await p.a('tab', 'drill');
+  const bad = await p.evaluate(() => { const out = [], m = Engine.build({});
+    __game.LESSONS.forEach(l => (l.ask || []).forEach(x => {
+      if (x.idx) { const [k, tc] = x.idx, al = ['H', 'S'], b = Engine.bestOf(m.table[k], al), i = Engine.indexPlay(k, tc, m.rules, al, b), want = Engine.NAMES[i ? i.action : b]; if (x.o[x.a] !== want) out.push(x.q); }
+      if (x.bet !== undefined && x.o[x.a] !== '$' + Engine.gradeBet(10, 10, x.bet, 1000).best) out.push(x.q);
+      const start = /count is ([+−]?\d+)\. What is it after/.exec(x.q);
+      if (start) { const v = { A: 1, J: 10, Q: 10, K: 10 }, n = x.c.reduce((a, c) => a + Engine.hilo(v[c] || +c), +start[1].replace('−', '-')); if (+x.o[x.a].replace('−', '-') !== n) out.push(x.q); }
+    }));
+    if (!(Engine.build({}).edge < Engine.build({ decks: 1, bj: 1.2 }).edge)) out.push('table choice');
+    return out; });
+  assert.deepEqual(bad, []);
+  const wide = async () => (await p.waitForTimeout(260), p.evaluate(() => document.getElementById("screen").scrollWidth <= innerWidth));
+  for (let l = 6; l < 12; l++) {
+    await p.a('lesson', l);
+    for (let i = 0; i < 3; i++) { assert.ok(await wide()); assert.ok(await p.evaluate(() => document.querySelector('.page p').getBoundingClientRect().bottom <= document.querySelector('.acts').getBoundingClientRect().top), 'button covers text'); if (l === 10 && i === 1) await p.shot('adv-page'); await p.a('page'); }
+    const n = await p.evaluate(() => __game.LESSONS[__game.L.i].ask.length);
+    for (let q = 0; q < n; q++) {
+      const a = await p.evaluate(() => __game.LESSONS[__game.L.i].ask[__game.L.q].a), wrong = l === 10 && q === 0;
+      await p.a('pick', wrong ? 1 - a : a); assert.match(await p.textContent('#screen'), wrong ? /The answer is “Stand”/ : /Right\./);
+      if (wrong) await p.shot('adv-wrong'); await p.a('nextAsk');
+    }
+    assert.match(await p.textContent('#screen'), /Lesson complete/); if (l === 10) await p.shot('adv-done'); await p.a('leave');
+  }
+  // failing does not mark a lesson as done
+  await p.evaluate(() => { delete __game.S.lessons[6]; }); await p.a('lesson', 6); for (let i = 0; i < 3; i++) await p.a('page');
+  for (let q = 0; q < 3; q++) { await p.a('pick', await p.evaluate(() => (__game.LESSONS[6].ask[__game.L.q].a + 1) % 3)); await p.a('nextAsk'); }
+  assert.match(await p.textContent('#screen'), /Not quite/); assert.equal(await p.evaluate(() => !!__game.S.lessons[6]), false);
+  assert.equal(await p.evaluate(() => onBack()), true); await p.setViewportSize({ width: 384, height: 780 });
+  await p.locator('[data-a=lesson][data-v="11"]').scrollIntoViewIfNeeded(); await p.shot('adv-menu');
+  assert.equal(await p.evaluate(() => __game.S.decisions), 0); assert.deepEqual(p.errors, []);
+});
 test('exam: no feedback, clock runs out, one grade, streak starts', async () => {
   const p = await open({}); await p.a('tab', 'drill'); await p.a('exam');
   for (let i = 0; i < 50; i++) {

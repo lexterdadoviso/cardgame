@@ -493,12 +493,93 @@
       ['Surrender is for the worst spots', 'Where it’s allowed, give up half your bet with 16 against a 10 or ace. You’d lose more than half on average by playing on. If you can’t surrender, hit.', ['10', '6']],
       ['Look for 3 to 2', 'A blackjack should pay $15 on a $10 bet. Tables that pay 6 to 5 give you only $12, which costs more than most strategy mistakes.', ['A', 'K']]], quiz: ['H16-10', 'H16-1', 'H16-6', 'H12-7'] }
   ];
+  var BASIC = LESSONS.length;
+  /* Advanced lessons end in multiple-choice questions. a = index of the right option.
+     idx = [chart cell, true count], which the tests check against the engine. */
+  LESSONS.push(
+    { t: 'Why counting works', pages: [
+      ['The deck has a memory', 'Cards that have been dealt can’t come up again until the shuffle. So the odds shift a little with every card you see.', ['5', '6', '4']],
+      ['High cards help you', 'Tens and aces make more blackjacks, and you get paid 3 to 2 for yours while the dealer only takes your bet. They also bust a dealer who has to draw to a weak hand.', ['A', 'K']],
+      ['It’s a small edge, not a crystal ball', 'Counting never tells you the next card. It tells you when to bet more. Each point of true count is worth roughly half a percent, so it only shows over many hands. Counting in your head is generally legal, but casinos can ask you to stop playing.', ['Q', '2']]],
+      ask: [
+        { q: 'Lots of 4s, 5s and 6s have just been dealt. Who does that help?', o: ['You', 'The dealer', 'Nobody'], a: 0, w: 'With small cards gone, the rest of the shoe is richer in tens and aces.' },
+        { q: 'What does a high count tell you?', o: ['The next card is a ten', 'You’ll win this hand', 'The odds have moved your way'], a: 2, w: 'You can still lose any single hand. The count only tells you the odds are better.' },
+        { q: 'Why do extra aces and tens favor you more than the dealer?', o: ['The dealer can’t have blackjack', 'Your blackjack pays extra', 'You always go first'], a: 1, w: 'You both get more blackjacks, but only yours pays 3 to 2.' }] },
+    { t: 'Keeping the running count', pages: [
+      ['Three values to remember', '2 to 6 count +1. 7, 8 and 9 count 0. Tens, face cards and aces count −1. Start at 0 after every shuffle and add up every card you see, including other players’ cards.', ['5', '8', 'K']],
+      ['Cancel cards in pairs', 'A small card and a big card add up to 0, so skip them both. Here the king cancels the 4, which leaves just the 6: +1.', ['K', '4', '6']],
+      ['Build speed', 'Count hands, not single cards: learn to see king and 5 as 0 at a glance. A good target is a full deck in under 30 seconds. Practice in the Count tab.', ['K', '5']]],
+      ask: [
+        { q: 'The count is 0. What is it after these cards?', c: ['K', '5'], o: ['−1', '0', '+1'], a: 1, w: 'King −1 and 5 +1 cancel out.' },
+        { q: 'The count is 0. What is it after these cards?', c: ['2', '6', '9'], o: ['+1', '+2', '+3'], a: 1, w: '2 and 6 are +1 each. The 9 counts 0.' },
+        { q: 'The count is +3. What is it after these cards?', c: ['Q', 'A', '7'], o: ['+1', '+2', '0'], a: 0, w: 'Queen and ace are −1 each, and the 7 counts 0. +3 − 2 = +1.' },
+        { q: 'The count is −1. What is it after these cards?', c: ['4', '5', 'J', '3'], o: ['0', '+2', '+1'], a: 2, w: 'The jack cancels one small card, leaving +2. −1 + 2 = +1.' }] },
+    { t: 'The true count', pages: [
+      ['Same count, different meaning', 'A running count of +6 is strong with one deck left. With six decks left it’s barely anything, because the extra tens are spread thin.', ['10', 'A']],
+      ['Divide by the decks left', 'True count = running count ÷ decks left. Running +6 with 3 decks left is a true count of +2. At a casino, judge the decks left by looking at the stack of used cards.', ['6']],
+      ['Round down', 'Drop to the next lower whole number. +2.5 becomes +2, and −1.5 becomes −2. This app rounds the same way.', ['2']]],
+      ask: [
+        { q: 'Running count +8, 4 decks left. True count?', o: ['+8', '+4', '+2'], a: 2, w: '8 ÷ 4 = 2.' },
+        { q: 'Running count +5, 2 decks left. True count?', o: ['+2', '+3', '+5'], a: 0, w: '5 ÷ 2 = 2.5, rounded down to +2.' },
+        { q: 'Running count −3, 2 decks left. True count?', o: ['−1', '−2', '−3'], a: 1, w: '−3 ÷ 2 = −1.5, rounded down to −2.' },
+        { q: 'Running count +6, 1½ decks left. True count?', o: ['+3', '+4', '+9'], a: 1, w: '6 ÷ 1.5 = 4.' }] },
+    { t: 'Sizing your bets', pages: [
+      ['Most of the profit is here', 'A counter plays most hands at a small disadvantage and a few at an advantage. You come out ahead by betting small on the first kind and more on the second.', ['A', 'J']],
+      ['Pick a unit', 'Your unit is your smallest normal bet, say $10. At a true count of +1 or lower, bet one unit. At +2 bet two, at +3 bet three, and so on, up to eight.', ['10']],
+      ['Let the count decide, not your mood', 'Raising because you’re losing or on a hot streak doesn’t change the odds. Turn on card counting in Settings and the app will grade every bet you make.', ['7', '7']]],
+      ask: [
+        { q: 'Your unit is $10. The true count is +1. Your bet?', o: ['$10', '$20', '$50'], a: 0, bet: 1, w: 'At +1 or lower, stay at one unit.' },
+        { q: 'Your unit is $10. The true count is +4. Your bet?', o: ['$10', '$40', '$80'], a: 1, bet: 4, w: 'Four units at +4.' },
+        { q: 'Running count +9, 3 decks left, unit $10. Your bet?', o: ['$90', '$10', '$30'], a: 2, bet: 3, w: '9 ÷ 3 is a true count of +3, so three units.' },
+        { q: 'You’ve lost five in a row. The true count is −2, unit $10. Your bet?', o: ['$10', '$50', '$20'], a: 0, bet: -2, w: 'Past losses don’t change the odds. A low count means one unit.' }] },
+    { t: 'Changing plays with the count', pages: [
+      ['The chart assumes an average shoe', 'When the shoe is rich in tens, some close decisions flip. Each one has an index: the true count where the better play changes.', ['10', '6']],
+      ['Start with these', 'Stand on 16 against a 10 at 0 or higher, and on 15 against a 10 at +4, if you can’t surrender. Stand on 12 against a 3 at +2, and against a 2 at +3.', ['10', '2']],
+      ['Insurance finally makes sense', 'With six decks, take insurance at a true count of +3 or more. Then enough of the hidden cards are tens for it to pay. These numbers are for six decks. With counting on, the app accepts these plays as correct.', ['A']]],
+      ask: [
+        { q: 'You have 16 against a 10 and can’t surrender. True count +2. Your play?', c: ['10', '6'], o: ['Hit', 'Stand'], a: 1, idx: ['H16-10', 2], w: 'At 0 or higher, stand. The shoe is more likely to break you.' },
+        { q: 'Same hand, but the true count is −1. Your play?', c: ['10', '6'], o: ['Hit', 'Stand'], a: 0, idx: ['H16-10', -1], w: 'Below 0, small cards are more likely, so go back to the chart and hit.' },
+        { q: 'You have 12 against a 3. True count +3. Your play?', c: ['10', '2'], o: ['Hit', 'Stand'], a: 1, idx: ['H12-3', 3], w: 'The index is +2, so stand.' },
+        { q: 'You have 15 against a 10 and can’t surrender. True count +2. Your play?', c: ['9', '6'], o: ['Hit', 'Stand'], a: 0, idx: ['H15-10', 2], w: 'The index is +4. At +2, the chart play is still right.' },
+        { q: 'Six decks, dealer shows an ace. True count +1. Insurance?', c: ['A'], o: ['Take it', 'Decline'], a: 1, w: 'Not until +3.' }] },
+    { t: 'Choosing a table and managing money', pages: [
+      ['Pick the rules before the seat', 'Look for blackjack paying 3 to 2. After that, prefer a dealer who stands on soft 17, double after split, and surrender. You can try each rule in Settings and see the house edge change.', ['A', 'Q']],
+      ['Don’t be fooled by single deck', 'Fewer decks help you, but many single-deck tables pay 6 to 5. That adds about 1.4% to the house edge, far more than one deck saves you.', ['A', '10']],
+      ['Expect long losing streaks', 'Even perfect counters lose often, because the edge is tiny and the swings are big. Set a limit before you sit down, only bring money you can afford to lose, and never chase losses. If it stops being fun, stop.', ['10', '6', 'K']]],
+      ask: [
+        { q: 'Which table is better for you?', o: ['Six decks, pays 3 to 2', 'Single deck, pays 6 to 5'], a: 0, w: 'The 6 to 5 payout costs more than the single deck saves.' },
+        { q: 'Which dealer rule is better for you?', o: ['Hits soft 17', 'Stands on soft 17'], a: 1, w: 'Hitting soft 17 gives the dealer a chance to improve. It costs you about 0.2%.' },
+        { q: 'You’ve hit your loss limit, but the count is high. What now?', o: ['Bet big to win it back', 'Borrow a little more', 'Stop for the day'], a: 2, w: 'A high count is a small edge, not a sure win. The limit only works if you keep it.' }] }
+  );
   var L = null;
+  function lessonRows(from, to) {
+    return '<div>' + LESSONS.slice(from, to).map(function (l, n) {
+      var i = from + n;
+      return '<button class="goal wide' + (S.lessons[i] ? ' done' : '') + '" data-a="lesson" data-v="' + i + '"><span class="n">' + (S.lessons[i] ? '✓' : n + 1) + '</span><div style="text-align:left">' + l.t + '</div></button>';
+    }).join('') + '</div>';
+  }
+  function renderAsk(l) {
+    var top = function (label) { return '<div class="bar"><div><span>' + l.t + '</span><b class="num">' + label + '</b></div><button class="btn small" style="min-height:44px" data-a="leave">Close</button></div>'; };
+    if (L.q >= l.ask.length) {
+      var pass = L.right >= l.ask.length - 1, more = L.i + 1 < LESSONS.length;
+      $('screen').innerHTML = top('Finished') + '<div class="page" style="flex:1 0 auto"><div class="report row"><div><p class="small dim">' + (pass ? 'Lesson complete' : 'Not quite. Read it again and retry') + '</p><h2>' + L.right + ' of ' + l.ask.length + ' right</h2></div>' + mark(E.letter(L.right / l.ask.length * 100)) + '</div></div>' +
+        '<div class="acts" style="min-height:0"><button class="btn' + (pass ? '' : ' main') + ' wide" data-a="lesson" data-v="' + L.i + '">Read it again</button><button class="btn' + (pass ? ' main' : '') + ' wide" data-a="' + (pass && more ? 'lesson" data-v="' + (L.i + 1) : 'leave') + '">' + (pass && more ? 'Next lesson' : 'Back to Learn') + '</button></div>';
+      return;
+    }
+    var x = l.ask[L.q], done = L.picked !== null;
+    if (x.c && !L.cards) L.cards = x.c.map(function (r) { return mk(RANKS.indexOf(r), rnd(4)); });
+    $('screen').innerHTML = top('Question ' + (L.q + 1) + ' of ' + l.ask.length) + '<div class="page" style="flex:1 0 auto">' + (x.c ? '<div class="cards few" style="margin:8px 0 16px">' + L.cards.map(function (c) { return cardHtml(c); }).join('') + '</div>' : '') +
+      '<h1 style="font-size:22px">' + x.q + '</h1><div class="opts">' + x.o.map(function (o, i) {
+        return '<button class="btn wide' + (done && i === x.a ? ' yes' : done && i === L.picked ? ' no' : '') + '" data-a="pick" data-v="' + i + '"' + (done ? ' disabled' : '') + '>' + (done && i === x.a ? '✓ ' : done && i === L.picked ? '✗ ' : '') + o + '</button>';
+      }).join('') + '</div>' + (done ? '<p aria-live="polite" style="font-size:18px"><b>' + (L.picked === x.a ? 'Right.' : 'The answer is “' + x.o[x.a] + '”.') + '</b> ' + x.w + '</p>' : '') + '</div>' +
+      (done ? '<div class="acts" style="min-height:0"><button class="btn main wide" data-a="nextAsk">Next</button></div>' : '');
+  }
   function renderLesson() {
     var l = LESSONS[L.i], p = l.pages[L.p];
+    if (L.q !== undefined) return renderAsk(l);
     $('screen').innerHTML = '<div class="bar"><div><span>' + l.t + '</span><b class="num">' + (L.p + 1) + ' of ' + l.pages.length + '</b></div><button class="btn small" style="min-height:44px" data-a="leave">Close</button></div>' +
-      '<div class="page" style="flex:1"><div class="cards few" style="margin:18px 0 26px">' + p[2].map(function (r) { return cardHtml(mk(RANKS.indexOf(r), rnd(4))); }).join('') + '</div><h1>' + p[0] + '</h1><p style="font-size:18px">' + p[1] + '</p></div>' +
-      '<div class="acts" style="min-height:0"><button class="btn main wide" data-a="page">' + (L.p + 1 < l.pages.length ? 'Next' : 'Try ' + l.quiz.length + ' hands') + '</button></div>';
+      '<div class="page" style="flex:1 0 auto"><div class="cards few" style="margin:18px 0 26px">' + p[2].map(function (r) { return cardHtml(mk(RANKS.indexOf(r), rnd(4))); }).join('') + '</div><h1>' + p[0] + '</h1><p style="font-size:18px">' + p[1] + '</p></div>' +
+      '<div class="acts" style="min-height:0"><button class="btn main wide" data-a="page">' + (L.p + 1 < l.pages.length ? 'Next' : l.ask ? 'Answer ' + l.ask.length + ' questions' : 'Try ' + l.quiz.length + ' hands') + '</button></div>';
   }
   function renderDrill() {
     var h;
@@ -513,13 +594,11 @@
         h += '<div class="report"><div class="row"><div>' + (D.mode === 'exam' ? '<p class="small dim">Final exam</p>' : D.mode === 'lesson' ? '<p class="small dim">' + (D.passed ? 'Lesson complete' : 'Not quite. Read it again and retry') + '</p>' : '') + '<h2>' + (D.log.length - miss.length) + ' of ' + D.log.length + ' right</h2><p class="dim">' + (miss.length ? 'Tap a miss to see why.' : 'No mistakes.') + '</p></div>' + mark(gradeText(D.log.map(function (g) { return { s: g.score }; }))) + '</div>' + (miss.length ? '<div style="margin-top:12px">' + logList(miss) + '</div>' : '') + '</div>';
       }
       var days = streak();
-      h += '<div class="row"><h1>Learn</h1><span class="small dim num">' + (days ? days + (days === 1 ? ' day' : ' days') + ' in a row' : 'Practice today to start a streak') + '</span></div><h2>Lessons</h2><div>' + LESSONS.map(function (l, i) {
-        return '<button class="goal wide' + (S.lessons[i] ? ' done' : '') + '" data-a="lesson" data-v="' + i + '"><span class="n">' + (S.lessons[i] ? '✓' : i + 1) + '</span><div style="text-align:left">' + l.t + '</div></button>';
-      }).join('') + '</div><h2>Strategy drill</h2><p class="dim">20 quick hands. The ones you get wrong come back until you know them.</p><div class="seg">' +
+      h += '<div class="row"><h1>Learn</h1><span class="small dim num">' + (days ? days + (days === 1 ? ' day' : ' days') + ' in a row' : 'Practice today to start a streak') + '</span></div><h2>Basic lessons</h2>' + lessonRows(0, BASIC) + '<h2>Strategy drill</h2><p class="dim">20 quick hands. The ones you get wrong come back until you know them.</p><div class="seg">' +
         [['smart', 'Weak spots'], ['H', 'Hard'], ['S', 'Soft'], ['P', 'Pairs']].map(function (f) { return '<button data-a="focus" data-v="' + f[0] + '" class="' + (D.focus === f[0] ? 'on' : '') + '">' + f[1] + '</button>'; }).join('') + '</div>' +
         '<button class="btn main wide" data-a="start">Start drill</button>' +
         [['H', 'Hard totals'], ['S', 'Soft hands'], ['P', 'Pairs']].map(function (r) { var p = Math.round(share(r[0]) * 100); return '<div><div class="row small" style="margin-bottom:6px"><span>' + r[1] + '</span><span class="dim num">' + p + '% mastered</span></div><div class="meter"><i style="width:' + p + '%"></i></div></div>'; }).join('') +
-        '<p class="small dim">A situation counts as mastered after two right answers in a row.</p><h2>Final exam</h2><p class="dim">' + EXAM.n + ' hands, ' + EXAM.secs + ' seconds each, no feedback until the end.' + (S.exam !== null ? ' Your best is ' + E.letter(S.exam) + '.' : '') + '</p><button class="btn wide" data-a="exam">Take the exam</button></div>';
+        '<p class="small dim">A situation counts as mastered after two right answers in a row.</p><h2>Final exam</h2><p class="dim">' + EXAM.n + ' hands, ' + EXAM.secs + ' seconds each, no feedback until the end.' + (S.exam !== null ? ' Your best is ' + E.letter(S.exam) + '.' : '') + '</p><button class="btn wide" data-a="exam">Take the exam</button><h2>Advanced lessons</h2><p class="dim">Card counting, step by step. Start once the basic plays come easily.</p>' + lessonRows(BASIC, LESSONS.length) + '</div>';
     }
     $('screen').innerHTML = h;
   }
@@ -561,7 +640,7 @@
       h = '<div class="page">';
       if (C.mode === 'done') h += '<div class="report row"><div><h2>' + (guess === C.real ? 'Exactly right' : 'It was ' + signed(C.real)) + '</h2><p class="dim">You said ' + signed(guess) + ' after ' + C.n + ' cards.</p></div>' + mark(countGrade(guess - C.real)) + '</div>';
       if (C.mode === 'tcdone') h += '<div class="report row"><div><h2>' + C.right + ' of 10 right</h2><p class="dim">True count conversion</p></div>' + mark(E.letter(C.right * 10)) + '</div>';
-      h += '<h1>Card counting</h1><p class="dim">Start at 0 and add the value of every card you see. A high count means more tens and aces are left, which favors you.</p>' +
+      h += '<h1>Card counting</h1><p class="dim">Start at 0 and add the value of every card you see. A high count means more tens and aces are left, which favors you. New to this? The advanced lessons in Learn walk you through it.</p>' +
         '<div class="row" style="text-align:center">' + [['2–6', '+1'], ['7–9', '0'], ['10–A', '−1']].map(function (x) { return '<div class="btn" style="flex:1;padding:8px"><div class="small dim">' + x[0] + '</div><div style="font-size:22px">' + x[1] + '</div></div>'; }).join('') + '</div>' +
         '<h2>Running count</h2>' + seg('speed', C.speed, [[1200, 'Slow'], [800, 'Medium'], [450, 'Fast']]) + seg('ncards', C.n, [[13, '13 cards'], [26, '26 cards'], [51, 'Full deck']]) +
         '<p class="small dim">A full deck always counts to 0, so the last card stays hidden.</p><button class="btn main wide" data-a="startCount">Flash the cards</button>' +
@@ -599,10 +678,11 @@
   function goals() {
     var pl = S.log.filter(function (x) { return x.f === 'play'; }).slice(-100);
     var pct = function (k) { var v = share(k); return [v >= 0.8, Math.round(v * 100) + '% mastered, goal 80%']; };
-    var a = avg(pl);
+    var a = avg(pl), adv = LESSONS.filter(function (l, i) { return l.ask && S.lessons[i]; }).length;
     return [['Know your hard totals'].concat(pct('H')), ['Know your soft hands'].concat(pct('S')), ['Know your pairs'].concat(pct('P')),
       ['Play 100 decisions at an A', pl.length >= 100 && a >= 93, pl.length < 100 ? pl.length + ' of 100 decisions at the table' : 'Last 100 graded ' + E.letter(a)],
       ['Pass the final exam with an A', S.exam !== null && S.exam >= 93, S.exam === null ? 'Not taken yet' : 'Best so far ' + E.letter(S.exam)],
+      ['Finish the advanced lessons', adv === LESSONS.length - BASIC, adv + ' of ' + (LESSONS.length - BASIC) + ' done'],
       ['Count a full deck at fast speed', S.fullDeck, S.fullDeck ? 'Done' : 'Finish with the exact count'],
       ['Convert to true count', S.tcBest >= 9, 'Best ' + S.tcBest + ' of 10, goal 9']];
   }
@@ -625,7 +705,7 @@
   }
   function renderReport() {
     var g = goals(), done = g.filter(function (x) { return x[1]; }).length, last = S.log;
-    var rank = ['Beginner', 'Apprentice', 'Regular', 'Sharp', 'Expert', 'Pro', 'Counter', 'Master'][done];
+    var rank = ['Beginner', 'Apprentice', 'Regular', 'Sharp', 'Expert', 'Pro', 'Specialist', 'Counter', 'Master'][done];
     var cat = function (name, f) { var l = last.filter(f); return '<tr><td>' + name + '</td><td class="num">' + (l.length ? Math.round(l.filter(function (x) { return x.s === 100; }).length / l.length * 100) + '% right' : 'No hands yet') + '</td><td>' + gradeText(l) + '</td></tr>'; };
     var kind = function (c) { return function (x) { return x.k[0] === c && /-/.test(x.k); }; };
     var leaks = Object.keys(S.cells).filter(function (k) { return k !== 'INS' && S.cells[k].run < 2 && S.cells[k].loss > 0; }).sort(function (a, b) { return S.cells[b].loss - S.cells[a].loss; }).slice(0, 4);
@@ -700,7 +780,17 @@
     start: function () { begin('drill'); },
     exam: function () { begin('exam', examCells()); },
     lesson: function (v) { D.on = false; L = { i: +v, p: 0 }; render(); $('screen').scrollTop = 0; },
-    page: function () { if (L.p + 1 < LESSONS[L.i].pages.length) { L.p++; render(); } else { var i = L.i; L = null; begin('lesson', LESSONS[i].quiz, i); } },
+    page: function () { if (L.p + 1 < LESSONS[L.i].pages.length) { L.p++; render(); } else if (LESSONS[L.i].ask) { L.q = 0; L.right = 0; L.picked = null; render(); } else { var i = L.i; L = null; begin('lesson', LESSONS[i].quiz, i); } },
+    pick: function (v) {
+      if (L.picked !== null) return;
+      L.picked = +v; if (L.picked === LESSONS[L.i].ask[L.q].a) { L.right++; sound('right'); } else buzz(40);
+      render(); $('screen').scrollTop = $('screen').scrollHeight; // small phones: bring the reason into view
+    },
+    nextAsk: function () {
+      L.q++; L.picked = null; L.cards = null;
+      if (L.q >= LESSONS[L.i].ask.length) { today().drill = true; if (L.right >= L.q - 1) S.lessons[L.i] = true; save(); }
+      render(); $('screen').scrollTop = 0;
+    },
     leave: function () { L = null; render(); },
     day: function (v) { picked = +v; render(); }, days: function () { tableView = !tableView; render(); },
     fix: function () { D.focus = 'smart'; tab = 'drill'; DO.start(); },
@@ -734,6 +824,6 @@
   if (!S.intro) { S.intro = true; save(); sheet(helpHtml(true)); }
 
   // Lets the browser test stack the shoe and read state.
-  window.__game = { get S() { return S; }, get G() { return G; }, get rc() { return rc; }, get shoe() { return shoe; }, get busy() { return busy; }, get D() { return D; }, get C() { return C; }, get model() { return model; }, late: function () { D.ends = 0; },
+  window.__game = { get L() { return L; }, LESSONS: LESSONS, get S() { return S; }, get G() { return G; }, get rc() { return rc; }, get shoe() { return shoe; }, get busy() { return busy; }, get D() { return D; }, get C() { return C; }, get model() { return model; }, late: function () { D.ends = 0; },
     stack: function (names) { if (shoe.length < 100) newShoe(); names.slice().reverse().forEach(function (r) { shoe.push(mk(RANKS.indexOf(r), rnd(4))); }); } };
 })();
