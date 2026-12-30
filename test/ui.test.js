@@ -189,7 +189,75 @@ test('grade by day graph and settings', async () => {
   await p.shot('settings'); const s = await p.evaluate(() => [__game.S.set, __game.shoe.length, __game.model.rules]);
   assert.equal(s[1], 52); assert.equal(s[2].decks, 1); assert.equal(s[2].bj, 1.2); assert.equal(s[2].das, false); assert.equal(s[0].bots, 3); assert.deepEqual(p.errors, []);
 });
-for (const set of [{ h17: false, surrender: true }, { bots: 4, decks: 1, das: false, bj: 1.2 }, { bots: 3, decks: 2, surrender: false }])
+const sess = p => p.evaluate(() => ({ d: __game.S.decisions, h: __game.S.helped, c: __game.S.cells, log: __game.S.log.length }));
+test('coach: three steps, helped answers are not graded, and it fades', async () => {
+  const p = await open({ set: { coach: 'guide' } });
+  for (let i = 0; i < 4; i++) {
+    await stack(p, ['10', '6', '4', '10', '5']); await p.a('deal'); await p.until('play');
+    if (i < 2) {
+      assert.match(await p.textContent('.say'), /6 is weak/); await p.shot('coach-nudge');
+      if (!i) { await p.a('hint'); assert.match(await p.textContent('.say'), /Hard 14: stand vs 2 to 6; hit vs/); await p.shot('coach-rule'); await p.a('hint'); assert.match(await p.textContent('#sheet'), /Coach: stand/); await p.shot('coach-answer'); await p.a('close'); await p.waitForTimeout(250); }
+    } else assert.equal(await p.$('.say'), null); // right twice with help: try it alone
+    await p.a('act', 'S'); assert.match(await p.textContent('#stamp'), i < 2 ? /✓.*with help/ : /^A\+Best move: stand$/); await p.until('over');
+    assert.match(await p.textContent('.mid'), i < 2 ? /grade: with help/ : /grade: A\+/);
+  }
+  const s = await sess(p); assert.equal(s.d, 2); assert.equal(s.h, 2); assert.equal(s.log, 2); assert.equal(s.c['H14-6'].run, 2); assert.deepEqual(p.errors, []);
+});
+test('coach when needed: speaks after a miss, names a habit; quiet says nothing', async () => {
+  const p = await open({});
+  const hand = async (a) => { await stack(p, ['A', '7', '6', '10', '5', '10', '10']); await p.a('deal'); await p.until('play'); const said = !!(await p.$('.say')); await p.a('act', a); await p.waitForTimeout(150); const t = await p.$('#sheet.open') ? await p.textContent('#sheet') : ''; if (t) await p.a('close'); return [said, t]; };
+  const end = async () => { if (await p.evaluate(() => __game.G.phase !== 'over')) { await p.waitForFunction(() => !__game.busy); if (await p.evaluate(() => __game.G.phase === 'play')) { await p.a('act', 'S'); await p.waitForTimeout(150); if (await p.$('#sheet.open')) await p.a('close'); } } await p.until('over'); };
+  let r = await hand('S'); assert.equal(r[0], false); assert.doesNotMatch(r[1], /habit/); await end();
+  r = await hand('S'); assert.equal(r[0], true); await end();
+  r = await hand('S'); assert.match(r[1], /3rd time you wrongly stood on soft 17\. Soft 17: hit vs 2/); await end();
+  await p.evaluate(() => { __game.S.set.coach = 'quiet'; }); r = await hand('S'); assert.deepEqual(r, [false, '']); assert.equal(await p.$('.cbtn'), null); await p.until('over');
+  assert.match(await p.textContent('.mid'), /Decision grade: D|Decision grade: F/); assert.deepEqual(p.errors, []);
+});
+test('coach on insurance, and with the count', async () => {
+  const p = await open({}); await stack(p, ['10', 'A', '9', '7', '10']); await p.a('deal'); await p.until('ins');
+  await p.a('hint'); assert.match(await p.textContent('.say'), /How many of every 13/); await p.a('hint'); await p.a('hint'); assert.match(await p.textContent('#sheet'), /no insurance/); await p.a('close'); await p.waitForTimeout(250);
+  await p.a('ins', 0); await p.until('play'); assert.equal((await sess(p)).d, 0); await p.a('act', 'S'); await p.until('over');
+  const q = await open({ set: { count: true, coach: 'guide' } }); assert.match(await q.textContent('.table'), /Coach: true count 0, so bet \$25/);
+  await stack(q, ['10', '10', '6', '7', '5']); await q.evaluate(() => { __game.S.set.surrender = false; __game.rcSet(30); }); await q.a('deal'); await q.waitForTimeout(400); if (await q.$('#sheet.open')) await q.a('close'); await q.until('play');
+  await q.a('hint'); await q.a('hint'); assert.match(await q.textContent('#sheet'), /Coach: stand[\s\S]*changes the basic play/); assert.deepEqual(p.errors.concat(q.errors), []);
+});
+for (const size of [{ width: 384, height: 780 }, { width: 320, height: 520 }]) test('coach fits with a full table ' + size.width, async () => {
+  const p = await open({ set: { coach: 'guide', bots: 4, count: true } }, size), text = async () => assert.ok(await p.evaluate(() => { const a = document.querySelector('.say').getBoundingClientRect(), c = document.querySelector('.cbtn').getBoundingClientRect(); return [...document.querySelectorAll('.card,.bots,.tot b,.betline')].every(x => { const b = x.getBoundingClientRect(); return [a, c].every(k => b.right <= k.left || b.left >= k.right || b.bottom <= k.top + 1 || b.top >= k.bottom - 1); }); }), 'coach overlaps');
+  await stack(p, ['10', '10', '9', '10', '10', '6', '9', '9', '9', '9', '9', '10', '5', '4']); await p.a('deal'); await p.waitForTimeout(300); await p.until('play');
+  await p.fits(); await text(); await p.a('hint'); await p.fits(); await text(); await p.shot('coach-full-' + size.width);
+  await p.a('hint'); await p.a('close'); await p.waitForTimeout(250); await p.a('act', 'P'); await p.until('play'); await p.fits(); await text(); await p.shot('coach-split-' + size.width); assert.deepEqual(p.errors, []);
+});
+test('recap after 20 hands', async () => {
+  const log = [...Array(9)].map(() => ({ k: 'H14-6', ok: true, l: 0, s: 100 })).concat([{ k: 'S17-3', ok: false, l: .1, s: 65 }, { k: 'S17-4', ok: false, l: .1, s: 65, h: true }]);
+  const p = await open({ sess: { h: 19, log } }); await stack(p, ['10', '6', '4', '10', '5']); await p.a('deal'); await p.until('play'); await p.a('act', 'S'); await p.waitForSelector('#sheet.open');
+  const t = await p.textContent('#sheet'); await p.shot('recap'); assert.match(t, /Your last 20 hands10 of 11 right on your own, 1 with help/); assert.match(t, /hard totals, 10 of 10 right/); assert.match(t, /Soft 17: hit vs 2 and 7 to ace; double vs 3 to 6\. You missed it twice/);
+  assert.equal(await p.evaluate(() => __game.S.sess.h), 0); await p.a('fix'); assert.equal(await p.evaluate(() => __game.D.on), true); assert.equal(await p.$('#sheet.open'), null); assert.deepEqual(p.errors, []);
+});
+test('no hole card: dealer blackjack takes the double; blackjack pushes', async () => {
+  const eu = { online: true, peek: false, surrender: false, h17: false, dbl: '9-11' }, p = await open({ set: eu });
+  await stack(p, ['6', '10', '5', '9', 'A']); await p.a('deal'); await p.until('play'); // you, dealer, you, then your card, then the dealer's second
+  assert.equal(await p.evaluate(() => __game.G.dealer.length), 1); await p.shot('no-hole'); await p.a('act', 'D'); await p.waitForSelector('#sheet.open'); assert.match(await p.textContent('#sheet'), /Best move: hit[\s\S]*no hole card/); await p.a('close'); await p.until('over');
+  assert.equal(await bank(p), 950); assert.match(await p.textContent('.mid'), /Dealer has blackjack/);
+  await stack(p, ['A', '10', 'K', 'A']); await p.a('deal'); await p.until('over'); assert.equal(await bank(p), 950);
+  await stack(p, ['A', '6', '6', '10', '10']); await p.a('deal'); await p.until('play'); assert.equal(await p.locator('[data-a=act][data-v=D]').isDisabled(), true); assert.deepEqual(p.errors, []);
+});
+test('online table keeps its own rules, changed plays must be learned again', async () => {
+  const p = await open({ set: { decks: 2, count: true }, cells: { 'H11-10': { n: 3, ok: 3, run: 3, loss: 0 }, 'H16-6': { n: 3, ok: 3, run: 3, loss: 0 } } });
+  const set = (k, v) => p.click(`[data-k="${k}"][data-v='${JSON.stringify(v)}']`), rules = () => p.evaluate(() => __game.model.rules);
+  await p.a('settings'); await set('online', true); assert.equal((await rules()).decks, 8); await p.a('preset', 2); await p.shot('online'); const r = await rules(); assert.equal(r.peek, false); assert.equal(r.dbl, '9-11');
+  assert.deepEqual(await p.evaluate(() => [__game.S.cells['H11-10'].run, __game.S.cells['H16-6'].run]), [1, 3]); assert.equal(await p.$('[data-a=peek]'), null);
+  await set('online', false); assert.equal((await rules()).decks, 2); assert.equal((await rules()).peek, true); await set('online', true); assert.equal((await rules()).peek, false);
+  await p.a('close'); await p.waitForTimeout(250); await p.a('tab', 'chart'); assert.match(await p.textContent('#screen'), /no hole card/); assert.equal(await p.textContent('[data-v="H11-10"]'), 'H'); assert.deepEqual(p.errors, []);
+});
+test('readiness check: pauses, survives a restart, grades 200 hands', async () => {
+  const p = await open({}); await p.a('tab', 'drill'); await p.locator('.tbl').scrollIntoViewIfNeeded(); await p.shot('ready-card'); await p.a('settings', 'table'); assert.equal(await p.evaluate(() => __game.S.set.online), true); await p.a('close'); await p.waitForTimeout(250); assert.match(await p.textContent('.tbl'), /Your online table8 decks/); await p.a('ready');
+  const best = async n => { for (let i = 0; i < n; i++) await p.evaluate(() => { const k = __game.D.key, m = __game.model; document.querySelector(`[data-a=answer][data-v=${Engine.bestOf(m.table[k], ['H', 'S', 'D'].concat(m.rules.surrender ? 'R' : [], k[0] === 'P' ? 'P' : []))}]`).click(); }); };
+  await best(60); await p.shot('ready'); await p.evaluate(() => { __game.late(); }); await p.waitForFunction(() => __game.D.log.length === 61); await p.a('quit'); await p.reload(); await p.a('tab', 'drill');
+  assert.match(await p.textContent('#screen'), /Continue from hand 62/); await p.a('ready'); await best(139); await p.waitForSelector('.report');
+  assert.match(await p.textContent('.report'), /Ready for this table199 of 200 right/); await p.shot('ready-done'); assert.equal(await p.evaluate(() => __game.S.ready.score), 99.5); assert.equal(await p.evaluate(() => __game.S.check), null);
+  assert.equal(await p.$('#sheet.open'), null); assert.deepEqual(p.errors, []);
+});
+for (const set of [{ h17: false, surrender: true }, { bots: 4, decks: 1, das: false, bj: 1.2 }, { bots: 3, decks: 2, surrender: false }, { online: true, bots: 2, peek: false, surrender: false, dbl: '9-11', cont: true, h17: false }, { online: true, peek: false, surrender: false, coach: 'quiet' }])
 test('long autoplay: chips and count reconcile ' + JSON.stringify(set), async () => {
   const p = await open({ bank: 100000, set: { ...set, feedback: 'end', count: true, sound: false } });
   const r = await p.evaluate(async () => {

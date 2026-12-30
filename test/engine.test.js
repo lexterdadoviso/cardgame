@@ -83,3 +83,34 @@ test('bets are graded against the count', () => {
   assert.equal(g(40, 6, 40), 'A+'); // all you have left
 });
 test('one decision averages to its own letter', () => { for (const g in E.SCORE) assert.equal(E.letter(E.SCORE[g]), g); });
+
+// Published no-hole-card charts (six decks, double after split, all bets lose to a dealer blackjack)
+for (const h17 of [false, true]) test('matches published no-hole-card chart, h17 ' + h17, () => {
+  const t = E.build({ h17, peek: false, surrender: false }), us = E.build({ h17, surrender: false }), diff = [];
+  for (const row of ['H', 'S', 'P'].flatMap(k => E.ROWS[k].map(n => k + n))) for (const u of E.UPS) {
+    const k = row + '-' + u, a = E.bestOf(us.table[k], ['H', 'S', 'D', 'P']), b = E.bestOf(t.table[k], ['H', 'S', 'D', 'P']);
+    if (a !== b) diff.push(k + a + b);
+  }
+  assert.deepEqual(diff.sort(), ['H11-10DH', 'P1-1PH', 'P8-10PH', 'P8-1PH'].concat(h17 ? ['H11-1DH'] : []).sort());
+  const cost = t.edge - us.edge; assert.ok(cost > 0.0008 && cost < 0.0015, cost);
+});
+test('doubling only on 9 to 11', () => {
+  const a = E.build({ h17: false, dbl: '9-11' }), b = E.build({ h17: false });
+  assert.equal(a.table['S17-5'].D, undefined); assert.equal(a.table['H8-6'].D, undefined); assert.ok(a.table['P5-6'].D && a.table['H9-3'].D);
+  assert.equal(E.bestOf(a.table['S18-4'], ['H', 'S', 'D']), 'S'); assert.equal(E.bestOf(a.table['S17-4'], ['H', 'S', 'D']), 'H');
+  const cost = a.edge - b.edge; assert.ok(cost > 0.0006 && cost < 0.0015, cost); // published: about 0.09%
+});
+test('coach rules agree with the engine for every hand and rule set', () => {
+  const word = { H: 'hit', S: 'stand', D: 'double', P: 'split', R: 'surrender' }, num = x => x === 'ace' ? 11 : +x;
+  for (const r of [{}, { h17: false, peek: false }, { decks: 1, das: false }, { dbl: '9-11', decks: 8 }, { surrender: true, decks: 2 }]) {
+    const m = E.build(r);
+    for (const k in m.table) for (const al of [['H', 'S', 'D', 'R'].concat(k[0] === 'P' ? 'P' : []), ['H', 'S']]) {
+      const text = E.rowRule(m, k, al), up = +k.split('-')[1] === 1 ? 11 : +k.split('-')[1], n = E.nudge(k, al);
+      const hit = /always/.test(text) ? [/always (\w+)/.exec(text)[1]] : text.replace(/^.*?: |\.$/g, '').split('; ').filter(p => p.split(' vs ')[1].split(/, | and /).some(x => { const [a, b] = x.split(' to ').map(num); return b ? up >= a && up <= b : up === a; })).map(p => p.split(' vs ')[0]);
+      assert.deepEqual(hit, [word[E.bestOf(m.table[k], al)]], k + text);
+      assert.ok(n.length > 20 && n.length < 100 && text.length < 110 && !/undefined|NaN/.test(n + text), k + n + text);
+      assert.ok(!/surrender|double|split|\bhit\b|\bstand\b/i.test(n), n);
+      assert.ok(!/undefined|NaN/.test(E.explain(m, k, E.bestOf(m.table[k], al), al)));
+    }
+  }
+});

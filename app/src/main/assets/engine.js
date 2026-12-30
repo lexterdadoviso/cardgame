@@ -31,9 +31,11 @@
     return n.map(function (x) { return x / sum; });
   }
 
-  /* Chance of the dealer finishing on 17..21 or busting, given that they have
-     already peeked and do not have blackjack. Index 0 is bust. */
-  function dealerDist(up, p, h17) {
+  /* Chance of the dealer finishing on 17..21 or busting. Index 0 is bust.
+     peek: the dealer has already checked and does not have blackjack.
+     No peek (no hole card): blackjack is still possible, held in index 6. It beats
+     everything, and doubled and split bets lose to it too. */
+  function dealerDist(up, p, h17, peek) {
     var memo = {};
     function go(t, soft) {
       if (t > 21) return [1, 0, 0, 0, 0, 0];
@@ -53,14 +55,18 @@
       }
       return out;
     }
-    return mix(up === 1 ? 11 : up, up === 1, up === 1 ? 10 : up === 10 ? 1 : 0);
+    var other = up === 1 ? 10 : up === 10 ? 1 : 0, dist = mix(up === 1 ? 11 : up, up === 1, other);
+    if (peek !== false || !other) return dist;
+    return dist.map(function (x) { return x * (1 - p[other]); }).concat(p[other]);
   }
+  /* dbl: 'any' two cards, or '9-11' for hard totals of 9 to 11 only. */
+  function canDouble(dbl, t, soft) { return dbl !== '9-11' || (!soft && t >= 9 && t <= 11); }
 
-  function solver(up, p, h17, das) {
-    var dist = dealerDist(up, p, h17), memo = {};
+  function solver(up, p, rules) {
+    var dist = dealerDist(up, p, rules.h17, rules.peek), das = rules.das, memo = {};
     function stand(t) {
       if (t > 21) return -1;
-      var ev = dist[0];
+      var ev = dist[0] - (dist[6] || 0);
       for (var i = 1; i < 6; i++) ev += t > i + 16 ? dist[i] : t < i + 16 ? -dist[i] : 0;
       return ev;
     }
@@ -87,7 +93,7 @@
           var n = add(r === 1 ? 11 : r, r === 1, c), v;
           if (r === 1) v = stand(n[0]);                       // split aces get one card
           else {
-            v = Math.max(best(n[0], n[1]), das ? dbl(n[0], n[1]) : -9);
+            v = Math.max(best(n[0], n[1]), das && canDouble(rules.dbl, n[0], n[1]) ? dbl(n[0], n[1]) : -9);
             if (c === r && again !== undefined) v = Math.max(v, 2 * again);
           }
           ev += p[c] * v;
@@ -104,16 +110,17 @@
     return a === b ? na * (na * decks - 1) / decks : 2 * na * nb;
   }
 
-  /* rules: { h17, surrender, das: bool, decks: 1..8, bj: blackjack payout } */
+  /* rules: { h17, surrender, das, peek: bool, decks: 1..8, bj: blackjack payout, dbl: 'any' | '9-11' } */
   function build(given) {
-    var rules = { h17: true, surrender: false, das: true, decks: 6, bj: 1.5 };
+    var rules = { h17: true, surrender: false, das: true, decks: 6, bj: 1.5, peek: true, dbl: 'any' };
     for (var r in given) rules[r] = given[r];
     var acc = {}, table = {}, dealer = {}, edge = 0, wsum = 0;
     for (var up = 1; up <= 10; up++) {
-      dealer[up] = dealerDist(up, shoeProbs([up], rules.decks), rules.h17);
+      dealer[up] = dealerDist(up, shoeProbs([up], rules.decks), rules.h17, rules.peek);
       for (var a = 1; a <= 10; a++) for (var b = a; b <= 10; b++) {
-        var h = total([a, b]), sv = solver(up, shoeProbs([a, b, up], rules.decks), rules.h17, rules.das);
-        var ev = { S: sv.stand(h.t), H: sv.hit(h.t, h.soft), D: sv.dbl(h.t, h.soft), R: -0.5 };
+        var h = total([a, b]), sv = solver(up, shoeProbs([a, b, up], rules.decks), rules);
+        var ev = { S: sv.stand(h.t), H: sv.hit(h.t, h.soft), R: -0.5 };
+        if (canDouble(rules.dbl, h.t, h.soft)) ev.D = sv.dbl(h.t, h.soft);
         var w = weight(a, b, rules.decks), nat = a === 1 && b === 10;
         if (!nat) {
           var k = (h.soft ? 'S' : 'H') + h.t;
@@ -124,10 +131,11 @@
             put('P' + a + '-' + up, ev, 1);
           }
         }
-        var top = nat ? rules.bj : Math.max(ev.S, ev.H, ev.D, ev.P === undefined ? -9 : ev.P, rules.surrender ? -0.5 : -9);
+        var top = nat ? rules.bj : Math.max(ev.S, ev.H, ev.D === undefined ? -9 : ev.D, ev.P === undefined ? -9 : ev.P, rules.surrender ? -0.5 : -9);
         var upW = up === 10 ? 4 / 13 : 1 / 13;
         var bj = up === 1 ? 4 / 13 : up === 10 ? 1 / 13 : 0;
-        edge += w * upW * (bj * (nat ? 0 : -1) + (1 - bj) * top);
+        // Without a peek, the plays' values already include losing to blackjack.
+        edge += w * upW * (nat || rules.peek ? bj * (nat ? 0 : -1) + (1 - bj) * top : top);
         wsum += w * upW;
       }
     }
@@ -145,7 +153,7 @@
     var pins = rules.decks === 1 ? [['P7-10', 'S']].concat(rules.das ? [] : [['P2-3', 'P']], rules.h17 ? [] : [['S18-1', 'S']]) :
       rules.decks === 2 ? [['S17-2', 'H']].concat(rules.das ? [['P6-7', 'P']] : []) : [];
     pins.forEach(function (p) {
-      var ev = table[p[0]], top = Math.max(ev.H, ev.S, ev.D, ev.P === undefined ? -9 : ev.P);
+      var ev = table[p[0]], top = Math.max(ev.H, ev.S, ev.D === undefined ? -9 : ev.D, ev.P === undefined ? -9 : ev.P);
       if (ev[p[1]] < top) ev[p[1]] = top + 1e-6;
     });
     return { rules: rules, table: table, dealer: dealer, edge: -edge / wsum };
@@ -215,6 +223,12 @@
 
   /* Plain-language reason for the best play. */
   function explain(model, key, best, allowed) {
+    var why = reason(model, key, best, allowed);
+    if (model.rules.peek === false && best === 'H' && /^(P8|P1|H11)-(10|1)$/.test(key))
+      why += ' And with no hole card, a second bet could still lose to a blackjack.';
+    return why;
+  }
+  function reason(model, key, best, allowed) {
     var m = /^([HSP])(\d+)-(\d+)$/.exec(key), kind = m[1], n = +m[2], up = +m[3];
     var ev = model.table[key], d = model.dealer[up], bust = pct(d[0]), U = up2(up);
     var t = kind === 'P' ? (n === 1 ? 12 : n * 2) : n;
@@ -253,6 +267,49 @@
     return (m[1] === 'P' ? 'Pair ' + n + ',' + n : (m[1] === 'S' ? 'Soft ' : 'Hard ') + n) + ' vs ' + u;
   }
 
+  /* ---------- coach ---------- */
+  function parse(key) { var m = /^([HSP])(\d+)-(\d+)$/.exec(key); return { kind: m[1], n: +m[2], up: +m[3] }; }
+  function handName(key) {
+    var k = parse(key);
+    return k.kind === 'P' ? 'Pair of ' + (k.n === 1 ? 'aces' : k.n + 's') : (k.kind === 'S' ? 'Soft ' : 'Hard ') + k.n;
+  }
+  function list(a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; }
+  /* The whole chart row in words, read from the model so it is right under any rules. */
+  function rowRule(model, key, allowed) {
+    var row = key.split('-')[0], by = {}, order = [];
+    UPS.forEach(function (u, i) {
+      var a = bestOf(model.table[row + '-' + u], allowed);
+      if (!by[a]) { by[a] = []; order.push(a); }
+      var runs = by[a], last = runs[runs.length - 1];
+      if (last && last[1] === i - 1) last[1] = i; else runs.push([i, i]);
+    });
+    var say = function (i) { return UPS[i] === 1 ? 'ace' : '' + UPS[i]; };
+    if (order.length === 1) return handName(key) + ': always ' + NAMES[order[0]].toLowerCase() + '.';
+    return handName(key) + ': ' + order.map(function (a) {
+      var parts = [];
+      by[a].forEach(function (r) { if (r[1] - r[0] > 1) parts.push(say(r[0]) + ' to ' + say(r[1])); else for (var i = r[0]; i <= r[1]; i++) parts.push(say(i)); });
+      return NAMES[a].toLowerCase() + ' vs ' + list(parts);
+    }).join('; ') + '.';
+  }
+  /* A question that points at what matters without giving the play away. */
+  function nudge(key, allowed) {
+    var k = parse(key), n = k.n, U = k.up === 1 ? 'ace' : k.up, can = function (a) { return allowed.indexOf(a) >= 0; };
+    if (k.kind === 'P') {
+      if (n === 1) return 'Together they’re a weak 12. What could each ace become alone?';
+      if (n === 10) return 'You already have 20. Is it worth breaking up?';
+      if (n === 5) return 'Two fives make 10. Are they better together or apart?';
+      return 'Keep ' + n * 2 + ', or start two hands from ' + n + '. Which is better against the dealer’s ' + U + '?';
+    }
+    if (k.kind === 'S') return n >= 18 ? 'One card can’t bust you. Is ' + n + ' already good enough against the dealer’s ' + U + '?' :
+      'One card can’t bust you. ' + (can('D') ? 'Is the dealer’s ' + U + ' weak enough to bet more?' : 'How often does ' + n + ' win if you stop here?');
+    if (n <= 8) return 'One card can’t bust you. What do you gain from it?';
+    if (n <= 11) return 'One card can’t bust you, and tens are common. ' + (can('D') ? 'Is the dealer’s ' + U + ' weak enough to bet more?' : 'Why stop now?');
+    if (n >= 17) return 'How many cards would improve ' + n + ' without busting it?';
+    if (k.up === 2 || k.up === 3) return 'The dealer’s ' + U + ' is only a little weak. How often would one card bust your ' + n + '?';
+    if (k.up >= 4 && k.up <= 6) return 'The dealer’s ' + U + ' is weak. Who should take the risk here?';
+    return 'The dealer’s ' + U + ' is strong. Can ' + n + ' win by standing still' + (can('R') ? ', or is it time to cut your loss?' : '?');
+  }
+
   function hilo(v) { return v === 1 || v === 10 ? -1 : v <= 6 ? 1 : 0; }
 
   /* The 28 chart rows a player has to know. */
@@ -260,6 +317,7 @@
   var UPS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 1];
 
   var api = { NAMES: NAMES, ROWS: ROWS, UPS: UPS, SCORE: SCORE, total: total, build: build, cellKey: cellKey, bestOf: bestOf,
-    grade: grade, letter: letter, explain: explain, describe: describe, hilo: hilo, gradeBet: gradeBet, insuranceIndex: insuranceIndex, indexPlay: indexPlay };
+    grade: grade, letter: letter, explain: explain, describe: describe, hilo: hilo, gradeBet: gradeBet, insuranceIndex: insuranceIndex, indexPlay: indexPlay,
+    canDouble: canDouble, rowRule: rowRule, nudge: nudge, handName: handName };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Engine = api;
 })(this);

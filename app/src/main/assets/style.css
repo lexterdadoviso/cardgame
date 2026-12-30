@@ -144,3 +144,14 @@ body,.card text,.chip .cv,.felt text,.ring text{font-variant-numeric:lining-nums
 @media(max-height:660px){#stamp{display:flex;align-items:center;gap:6px;padding:2px 12px 2px 4px}#stamp .mark{transform:rotate(-6deg) scale(.66);margin:-8px -10px}}
 .bar>div{min-width:0}.bar span{display:block;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:350px){.report .ring{width:48px;height:48px}.report .mark{width:62px}}
+.table{position:relative}
+.cbtn{position:absolute;top:8px;right:8px;width:56px;height:52px;border-radius:12px;color:#BAD6D0;font-size:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:rgba(10,38,38,.35)}
+.cbtn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.cbtn.on{color:var(--gold)}
+.say{display:block;width:100%;max-width:350px;padding:8px 12px;border-radius:12px;background:var(--paper);color:var(--ink);font:15px/1.35 Roboto,system-ui,sans-serif;text-align:center;box-shadow:0 3px 10px rgba(0,0,0,.3)}
+.say b{display:block;font-size:14px;color:#7A5208;margin-top:2px}
+#sheet .note{padding:10px 12px;border-radius:10px;background:#EBDDBB}
+.tbl{padding:12px 14px;border-radius:12px;background:var(--felt2)}.tbl p+p{margin-top:4px}
+.pre{display:block;width:100%;text-align:left;padding:10px 12px;border:1px solid #B9AE94;border-radius:12px;min-height:44px}.pre+.pre{margin-top:8px}.pre b,.pre span{display:block}.pre.on{background:var(--ink);color:var(--paper)}.pre:disabled{opacity:.5}
+@media(max-height:660px){.say{font-size:13px;line-height:1.25;padding:5px 8px;max-width:300px}.say b{font-size:12px;margin-top:0}.cbtn{top:4px;right:4px;width:48px;height:46px}}
+@media(max-height:560px){.seat .tot{height:20px;line-height:20px;margin-top:2px!important}}
+#stamp{box-shadow:0 0 0 2px var(--gold),0 10px 30px rgba(0,0,0,.55);text-align:center}#stamp p{line-height:1.25}.few .card+.slot{margin-left:6px}
