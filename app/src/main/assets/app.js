@@ -469,10 +469,10 @@
     if (c.level > 2) return 'Best move: ' + coachBest(c) + '.';
     if (c.key === 'INS') return c.level === 1 ? 'This is a side bet that the dealer has a ten. How many of every 13 cards are tens?' :
       counting() ? 'Take it only at a true count of ' + signed(E.insuranceIndex(S.set.decks)) + ' or more.' : 'It pays 2 to 1, but tens come up less than 1 time in 3. Say no every time.';
-    return c.level === 1 ? E.nudge(c.key, c.al) : E.rowRule(model, c.key, c.al) + (counting() ? ' Then check the count.' : '');
+    return c.level === 1 ? E.nudge(c.key, c.al) : E.rowRule(model, c.key, c.al);
   }
   function coachBubble(c) {
-    return '<button class="say" data-a="hint"><span>' + coachText(c) + '</span><b>' + ['', 'Tell me the rule', 'Show the answer', 'See why'][c.level] + '</b></button>';
+    return '<button class="say" data-a="hint"><span>' + coachText(c) + '</span><b>' + ['', 'Tell me the rule', counting() ? 'Check the count, then show the answer' : 'Show the answer', 'See why'][c.level] + '</b></button>';
   }
   function hint() {
     var c = coachNow(); if (!c) return;
@@ -524,7 +524,7 @@
     if (tab !== 'play') return;
     var over = G.phase === 'over', idle = G.phase === 'bet', multi = G.hands.length > 1;
     // Cards take whatever height is left after the fixed parts of the table.
-    var cw = cardWidth(G.bots.length ? (innerHeight <= 660 ? 56 : 74) : 0), scale = G.hands.length > 2 ? 0.62 : multi ? 0.84 : 1;
+    var cw = cardWidth((G.bots.length ? (innerHeight <= 660 ? 56 : 74) : 0) + (S.set.coach === 'quiet' ? 0 : innerHeight <= 660 ? 18 : 8)), scale = G.hands.length > 2 ? 0.62 : multi ? 0.84 : 1;
     // Fit every hand on the row: the width left per hand limits the card size.
     if (multi) {
       var room = (Math.min(innerWidth, 560) - 16 - G.hands.length * 26) / G.hands.length;
@@ -547,7 +547,7 @@
             return '<div' + (x.cards.length > 3 ? ' class="many"' : '') + '><div class="cards">' + x.cards.map(function (c) { return cardHtml(c); }).join('') + '</div><span class="num">' + (x.res || (x.cards.length ? E.total(vals(x.cards)).t : '')) + '</span></div>';
           }).join('') + '</div></div>';
       }).join('') + (G.bots.length === 1 ? '<div class="you' + (G.phase === 'play' ? ' turn' : '') + '">You</div>' : '') + '</div>';
-      h += '<div class="mid' + (over ? ' done' + (G.net > 0 ? ' won' : '') + (G.fresh ? ' pop' : '') : '') + '" aria-live="polite">' + (over ? G.msg : coach && coach.level ? (G.phase === 'ins' ? '<span>Insurance for ' + money(G.hands[0].bet / 2) + '?</span>' : '') + coachBubble(coach) : G.phase === 'ins' ? 'Insurance?<span class="small dim">Side bet of ' + money(G.hands[0].bet / 2) + ' that the dealer has blackjack</span>' : feltText()) +
+      h += '<div class="mid' + (over ? ' done' + (G.net > 0 ? ' won' : '') + (G.fresh ? ' pop' : '') : '') + '" aria-live="polite">' + (over ? G.msg : coach && coach.level ? (G.phase === 'ins' ? '<span class="insq">Insurance for ' + money(G.hands[0].bet / 2) + '?</span>' : '') + coachBubble(coach) : G.phase === 'ins' ? 'Insurance?<span class="small dim">Side bet of ' + money(G.hands[0].bet / 2) + ' that the dealer has blackjack</span>' : feltText()) +
         (over && G.log.length ? '<span class="small dim">Decision grade: <b style="color:var(--gold)">' + (G.log.every(function (g) { return g.help; }) ? 'with help' : gradeText(G.log.filter(function (g) { return !g.help; }).map(function (g) { return { s: g.score }; }))) + '</b></span>' : '') + (over && G.net > 0 ? '<span class="pay' + (G.fresh ? ' pop' : '') + '">' + stack(G.net, 5) + '</span>' : '') + (over && G.note ? '<span class="small dim">' + G.note + '</span>' : '') + '</div>';
       h += '<div class="hands' + (multi ? ' multi' : '') + (over ? ' over' : '') + '" style="' + (multi ? 'gap:4px;' : '') + '--cw:' + Math.round(cw * scale) + 'px">' + G.hands.map(function (x, i) {
         var res = over ? '<span class="res ' + (x.net > 0 ? 'win' : x.net < 0 ? 'lose' : '') + '">' + x.res + '</span>' : '<span class="betline num">' + stack(x.bet, 3) + money(x.bet) + (x.dbl ? ' doubled' : '') + '</span>';

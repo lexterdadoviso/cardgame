@@ -155,3 +155,6 @@ body,.card text,.chip .cv,.felt text,.ring text{font-variant-numeric:lining-nums
 @media(max-height:660px){.say{font-size:13px;line-height:1.25;padding:5px 8px;max-width:300px}.say b{font-size:12px;margin-top:0}.cbtn{top:4px;right:4px;width:48px;height:46px}}
 @media(max-height:560px){.seat .tot{height:20px;line-height:20px;margin-top:2px!important}}
 #stamp{box-shadow:0 0 0 2px var(--gold),0 10px 30px rgba(0,0,0,.55);text-align:center}#stamp p{line-height:1.25}.few .card+.slot{margin-left:6px}
+.mid{flex-shrink:0}
+@media(max-height:660px){.insq{display:none}}
+@media(max-height:660px){.mid.done{font-size:20px;min-height:40px}.hands:not(.multi) .hand{padding:0 6px;border-width:0}.few+.tot{margin-top:2px!important}}

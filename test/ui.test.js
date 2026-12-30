@@ -227,6 +227,29 @@ for (const size of [{ width: 384, height: 780 }, { width: 320, height: 520 }]) t
   await p.fits(); await text(); await p.a('hint'); await p.fits(); await text(); await p.shot('coach-full-' + size.width);
   await p.a('hint'); await p.a('close'); await p.waitForTimeout(250); await p.a('act', 'P'); await p.until('play'); await p.fits(); await text(); await p.shot('coach-split-' + size.width); assert.deepEqual(p.errors, []);
 });
+test('every coach message fits on every screen size', async () => {
+  const all = [];
+  for (const [w, h] of [[320, 520], [320, 568], [360, 600], [360, 640], [360, 661], [384, 780], [412, 915]]) for (const bots of [0, 4]) {
+    const p = await open({ set: { bots, count: true, coach: 'guide' } }, { width: w, height: h });
+    const cards = bots ? ['10', '10', '9', '10', '10', 'A', '9', '9', '9', '9', '9', '8'] : ['9', 'A', '9', '8'];
+    await stack(p, cards); await p.a('deal'); await p.until('ins');
+    const bad = await p.evaluate(async () => {
+      const out = [], m = __game.model, check = name => {
+        const a = document.querySelector('.say').getBoundingClientRect(), t = document.querySelector('.table').getBoundingClientRect();
+        document.querySelectorAll('.table .card,.table .bots,.table .tot b,.table .betline').forEach(x => { const q = x.getBoundingClientRect(); if (q.bottom > a.top + 1 && q.top < a.bottom - 1 && q.right > a.left && q.left < a.right) out.push(name + ' over ' + x.className + Math.round(q.bottom - a.top)); if (q.bottom > t.bottom + 1 || q.top < t.top - 1) out.push(name + ' off table'); });
+      };
+      await new Promise(r => setTimeout(r, 300)); check('ins');
+      document.querySelector('[data-a=hint]').click(); check('ins rule');
+      document.querySelector('[data-a=ins][data-v="0"]').click(); while (__game.busy || __game.G.phase !== 'play') { await new Promise(r => setTimeout(r, 50)); if (document.querySelector('#sheet.open')) document.querySelector('#sheet [data-a=close]').click(); }
+      await new Promise(r => setTimeout(r, 300)); document.querySelector('[data-a=hint]').click();
+      const el = document.querySelector('.say span');
+      for (const k in m.table) for (const al of [['H', 'S', 'D', 'R'].concat(k[0] === 'P' ? 'P' : []), ['H', 'S']]) for (const t of [Engine.nudge(k, al), Engine.rowRule(m, k, al)]) { el.textContent = t; check(t); }
+      return out;
+    });
+    if (bad.length) all.push(w + 'x' + h + ' bots ' + bots + ': ' + [...new Set(bad)].slice(0, 3)); await p.close();
+  }
+  assert.deepEqual(all, []);
+});
 test('recap after 20 hands', async () => {
   const log = [...Array(9)].map(() => ({ k: 'H14-6', ok: true, l: 0, s: 100 })).concat([{ k: 'S17-3', ok: false, l: .1, s: 65 }, { k: 'S17-4', ok: false, l: .1, s: 65, h: true }]);
   const p = await open({ sess: { h: 19, log } }); await stack(p, ['10', '6', '4', '10', '5']); await p.a('deal'); await p.until('play'); await p.a('act', 'S'); await p.waitForSelector('#sheet.open');
