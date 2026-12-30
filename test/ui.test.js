@@ -70,6 +70,22 @@ test('double blackjack is a push, and a late tap does not skip the result', asyn
   assert.equal(await bank(p), 1000); assert.equal(await p.evaluate(() => __game.S.decisions), 0);
   await p.waitForTimeout(650); await p.a('bet'); assert.equal(await p.evaluate(() => __game.G.phase), 'bet');
 });
+test('hands with many cards stay on screen', async () => {
+  for (const [w, h] of [[320, 568], [360, 740], [393, 851]]) for (const you of [true, false]) {
+    const p = await open({ set: { coach: 'quiet', h17: true } }, { width: w, height: h });
+    // you draw nine cards to 15, or the dealer draws ten to 17
+    await stack(p, you ? ['2', '10', '2', '7', '2', '2', '2', '2', 'A', 'A', 'A'] : ['10', '2', '10', '2', '2', '2', '2', '2', 'A', 'A', 'A', '2']);
+    await p.a('deal'); await p.until('play'); if (you) for (let i = 0; i < 7; i++) { await p.a('act', 'H'); await p.until('play'); }
+    await p.a('act', 'S'); await p.until('over');
+    const n = await p.evaluate(() => Math.max(__game.G.dealer.length, __game.G.hands[0].cards.length)); assert.ok(n >= 8, 'cards ' + n);
+    const out = await p.evaluate(() => [document.getElementById('screen').scrollWidth - innerWidth, ...[...document.querySelectorAll('.table .card')].map(c => { const r = c.getBoundingClientRect(); return Math.max(r.right - innerWidth, -r.left); })]);
+    assert.ok(Math.max(...out) <= 0, `${w} ${you}: ${Math.max(...out)}px over`); await p.close();
+  }
+});
+test('insurance needs enough chips', async () => {
+  const p = await open({ bank: 30, bet: 25 }); await stack(p, ['10', 'A', '9', '7', '10']); await p.a('deal'); await p.until('ins');
+  assert.equal(await p.locator('[data-a=ins][data-v="1"]').isDisabled(), true); await p.a('ins', 0); await p.until('play'); assert.equal(await bank(p), 5);
+});
 test('split aces get one card each', async () => {
   const p = await open({});
   await stack(p, ['A', '6', 'A', '10', '5', '9', '10']); await p.a('deal'); await p.until('play'); await p.a('act', 'P'); await p.until('over');
@@ -242,7 +258,7 @@ test('every coach message fits on every screen size', async () => {
       document.querySelector('[data-a=hint]').click(); check('ins rule');
       document.querySelector('[data-a=ins][data-v="0"]').click(); while (__game.busy || __game.G.phase !== 'play') { await new Promise(r => setTimeout(r, 50)); if (document.querySelector('#sheet.open')) document.querySelector('#sheet [data-a=close]').click(); }
       await new Promise(r => setTimeout(r, 300)); document.querySelector('[data-a=hint]').click();
-      const el = document.querySelector('.say span');
+      const el = document.querySelector('.say em');
       for (const k in m.table) for (const al of [['H', 'S', 'D', 'R'].concat(k[0] === 'P' ? 'P' : []), ['H', 'S']]) for (const t of [Engine.nudge(k, al), Engine.rowRule(m, k, al)]) { el.textContent = t; check(t); }
       return out;
     });
