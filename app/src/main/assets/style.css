@@ -159,3 +159,23 @@ body,.card text,.chip .cv,.felt text,.ring text{font-variant-numeric:lining-nums
 @media(max-height:660px){.insq{display:none}}
 @media(max-height:660px){.mid.done{font-size:20px;min-height:40px}.hands:not(.multi) .hand{padding:0 6px;border-width:0}.few+.tot{margin-top:2px!important}}
 #stamp{visibility:hidden;transition:opacity .15s,transform .15s,visibility .15s}#stamp.show{visibility:visible}
+/* poker */
+.pk{justify-content:space-evenly;padding:4px 8px}.pk .cards{gap:5px}.pk .card+.card{margin-left:0}.pk .slot{margin:0!important}
+.pk .foe{--cw:var(--fw)}.pk .foe .tot{white-space:nowrap}.pk .mid{min-height:46px;font-size:18px;line-height:1.25}
+.pot{display:flex;align-items:center;justify-content:center;gap:8px;height:26px;font-size:15px;color:#E4EFEC;font-weight:600}.pot .stack{width:26px;margin-top:-6px}
+.seats{display:flex;gap:4px;justify-content:center;font-size:12px}.seats i{font-style:normal;padding:2px 8px;border-radius:9px;color:#BAD6D0;border:1px solid rgba(186,214,208,.25)}.seats .on{background:var(--gold);border-color:var(--gold);color:var(--ink);font-weight:700}.seats .out{opacity:.45}
+.mixbar{display:flex;height:16px;border-radius:4px;overflow:hidden;gap:1px}.mixbar i{display:block}
+.mx0{background:#C93B28}.mx1{background:#D39B2E}.mx2{background:#4C7FB8}.mx3{background:#A79D86}
+.mixkey{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;font-size:14px;margin-top:8px}.mixkey i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.grid13{display:grid;grid-template-columns:repeat(13,1fr);gap:2px;font-size:11px;text-align:center}.grid13 button{height:30px;border-radius:3px;background:#1F3B42;color:var(--dim);font-size:11px;overflow:hidden}
+.grid13 .o{background:#8CCDB0;color:#12262B;font-weight:700}.grid13 .n{background:#D9BC74;color:#12262B;font-weight:700}
+.quiz{--cw:52px}.quiz .cards{gap:5px}.quiz .card+.card{margin-left:0}.quiz .lbl{font-size:14px;color:#BAD6D0;margin:0 0 4px}.quiz .cards+.lbl{margin-top:12px}
+.stage.quiz{padding:16px 8px 18px;text-align:center;--cw:min(54px,calc((100vw - 56px)/5))}.duo{display:flex;justify-content:center;gap:28px}
+.pick2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.pick2 .btn:disabled{opacity:.45}.pick2 .yes:disabled{opacity:1;background:#5DB18C;border-color:#5DB18C;color:var(--ink)}.pick2 .no:disabled{opacity:1;background:#E07A66;border-color:#E07A66;color:var(--ink)}
+.card7{width:100%;text-align:left;padding:14px 16px;border-radius:14px;background:var(--felt2);border:1px solid var(--line);display:flex;align-items:center;gap:12px;min-height:64px}.card7+.card7{margin-top:10px}.card7 span{flex:1}.card7 b{display:block}.card7 small{font-size:14px;color:var(--dim)}.card7 .num{flex:none;color:var(--gold);font-weight:700}
+.lst{margin-top:10px;padding-left:20px}.lst li{margin-top:6px}
+@media(max-height:660px){.pk .mid{min-height:36px;font-size:15px}.pk .mid .small{font-size:12px}.pk .seat .tot{height:22px;margin-top:0!important}.pot{height:22px;font-size:14px}.stage.quiz{--cw:40px;padding:10px 8px 12px}.quiz .cards+.lbl{margin-top:6px}}
+@media(max-width:350px){nav button{font-size:12px}}
+/* at the poker table the grade covers their cards, not the board */
+.poker #stamp{top:21%}
+@media(max-height:660px){.poker #stamp{top:92px}}

@@ -1,6 +1,6 @@
 # Blackjack Master
 
-An offline Android game that teaches perfect blackjack play and grades every decision you make.
+An offline Android game that teaches blackjack and Texas Hold'em, and grades every decision you make.
 
 **Install:** copy `dist/BlackjackMaster.apk` to an Android phone (7.0 or newer), open it, and allow installs from that source when asked.
 
@@ -16,6 +16,17 @@ An offline Android game that teaches perfect blackjack play and grades every dec
 - **Report**: grades by category and by day, costliest mistakes, practice streak, and nine goals from Beginner to Master.
 - **Table rules**: 1, 2, 6 or 8 decks, 3:2 or 6:5 blackjack, soft 17, double after split, surrender. The chart and grades follow the rules you pick.
 
+### Poker trainer
+
+Tap **Poker** in the bottom bar.
+
+- **Play**: Texas Hold'em against one opponent of three styles (tight, calling station, aggressive). Each decision is graded, with your chance of winning, the price you're getting and what each choice is worth. Tap Odds to see the numbers first; those decisions aren't graded.
+- **Learn**: four drills (who wins, starting hands, odds and outs, call or fold) and eight short lessons.
+- **Hands**: a starter chart of what to raise from each seat.
+- **Report**: grades, drill scores and your costliest leaks.
+
+It is for practice beforehand, not for use during real-money play.
+
 Chips are pretend. The app has no ads, accounts or internet permission. Progress stays on the phone.
 
 ## How grading works
@@ -30,6 +41,18 @@ Chips are pretend. The app has no ads, accounts or internet permission. Progress
 | D | $6 to $15 |
 | F | over $15 |
 
+### Poker
+
+`poker-engine.js` counts every way the board can finish against every hand the opponent could hold. Opponents follow fixed styles, so those hands are known exactly. River values are exact against them. Flop and turn values assume no more betting, so choices within 4% of the pot count as right (1.5% on the river). Opponents never re-raise, and the starting hand chart is a simple guide, not a solver's output.
+
+| Grade | Average cost as a share of the pot |
+|---|---|
+| A+ | best play, or a near-tie |
+| B | under 7% |
+| C | 7% to 15% |
+| D | 15% to 30% |
+| F | over 30% |
+
 ## Build and test
 
 Needs JDK 17+, Gradle 8.13+ and Android SDK 35 (`ANDROID_HOME` set).
@@ -37,7 +60,8 @@ Needs JDK 17+, Gradle 8.13+ and Android SDK 35 (`ANDROID_HOME` set).
 ```
 gradle :app:assembleRelease      # app/build/outputs/apk/release/app-release.apk
 node --test test/engine.test.js
-node --test test/ui.test.js      # needs Playwright
+node --test test/poker.test.js
+node --test test/ui.test.js test/poker-ui.test.js      # needs Playwright
 ```
 
 The game is plain HTML, CSS and JavaScript in `app/src/main/assets`, shown by a small WebView activity. `app/sideload.keystore` is a public signing key so that new builds install over old ones. Use a private key before publishing to a store.
