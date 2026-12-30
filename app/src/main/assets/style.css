@@ -158,3 +158,4 @@ body,.card text,.chip .cv,.felt text,.ring text{font-variant-numeric:lining-nums
 .mid{flex-shrink:0}
 @media(max-height:660px){.insq{display:none}}
 @media(max-height:660px){.mid.done{font-size:20px;min-height:40px}.hands:not(.multi) .hand{padding:0 6px;border-width:0}.few+.tot{margin-top:2px!important}}
+#stamp{visibility:hidden;transition:opacity .15s,transform .15s,visibility .15s}#stamp.show{visibility:visible}

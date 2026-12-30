@@ -108,7 +108,7 @@ test('bet sizing is graded against the count', async () => {
   const p = await open({ bank: 5000, bet: 500, set: { count: true } });
   await stack(p, ['10', '9', 'K', '8']); await p.a('deal'); await p.waitForSelector('#sheet.open');
   assert.match(await p.textContent('#sheet'), /Better bet: \$25/); await p.shot('bet-grade'); await p.a('close'); await p.until('play');
-  await p.a('act', 'S'); assert.match(await p.textContent('#stamp'), /Best move: stand/); await p.shot('stamp'); await p.until('over'); await p.a('review'); assert.match(await p.textContent('#sheet'), /Bet \$500 at true count/); assert.deepEqual(p.errors, []);
+  await p.a('act', 'S'); assert.match(await p.textContent('#stamp'), /Best move: stand/); await p.shot('stamp'); await p.until('over'); await p.waitForTimeout(1000); assert.equal(await p.evaluate(() => getComputedStyle(document.getElementById('stamp')).visibility), 'hidden'); await p.a('review'); assert.match(await p.textContent('#sheet'), /Bet \$500 at true count/); assert.deepEqual(p.errors, []);
 });
 test('6 to 5 blackjack pays $30 on $25', async () => {
   const p = await open({ set: { bj: 1.2 } });
