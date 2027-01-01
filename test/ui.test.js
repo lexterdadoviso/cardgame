@@ -86,6 +86,30 @@ test('insurance needs enough chips', async () => {
   const p = await open({ bank: 30, bet: 25 }); await stack(p, ['10', 'A', '9', '7', '10']); await p.a('deal'); await p.until('ins');
   assert.equal(await p.locator('[data-a=ins][data-v="1"]').isDisabled(), true); await p.a('ins', 0); await p.until('play'); assert.equal(await bank(p), 5);
 });
+test('live: shows the best move for every starting hand, hits, splits and undo', async () => {
+  const p = await open({ set: { online: true, decks: 8, h17: false, surrender: false } }), R = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'], tap = async (...c) => { for (const x of c) await p.a('card', R.indexOf(x)); }, mid = () => p.textContent('.mid');
+  await p.a('tab', 'live'); assert.match(await p.textContent('#sheet'), /Check your casino’s terms/); await p.a('settings', 'online'); assert.match(await p.textContent('#sheet'), /Which table/); await p.a('close'); await p.waitForTimeout(250); await p.shot('live-empty');
+  assert.match(await mid(), /dealer’s card/); await tap('10'); assert.match(await mid(), /first card/); await tap('K', '6'); assert.match(await mid(), /Hit/); await p.shot('live-hit'); await p.a('lwhy'); assert.match(await p.textContent('#sheet'), /Hard 16 vs 10/); await p.a('close'); await p.waitForTimeout(250);
+  await tap('3'); assert.match(await mid(), /Stand/); await p.a('lundo'); assert.match(await mid(), /Hit/); await tap('9'); assert.match(await mid(), /Bust/); await p.a('lnew');
+  await tap('6', '8', '8'); assert.match(await mid(), /Split/); await p.shot('live-split'); await p.a('lsplit'); assert.match(await mid(), /dealt to this hand/); await tap('3'); assert.match(await mid(), /Double.*If you can’t, hit/); await p.shot('live-hands'); await p.a('lnext'); await tap('10'); assert.match(await mid(), /Stand/); await p.a('lnew');
+  await tap('A', '10', '9'); assert.match(await mid(), /Stand.*no to insurance/); await p.a('lnew'); await tap('9', 'A', 'A'); await p.a('lsplit'); await tap('5'); assert.match(await mid(), /one card/); await p.a('lnew');
+  const bad = await p.evaluate(() => { const out = [], m = __game.model, c = (a, v) => document.querySelector(`[data-a="${a}"]` + (v === undefined ? '' : `[data-v="${v}"]`)).click();
+    for (let u = 0; u < 13; u++) for (let a = 0; a < 13; a++) for (let b = 0; b < 13; b++) { const v = [a, b].map(x => Math.min(10, x + 1)); c('lnew'); c('card', u); c('card', a); c('card', b); const t = document.querySelector('.mid').textContent;
+      if (Engine.total(v).t === 21) { if (!/Blackjack/.test(t)) out.push('bj'); continue; }
+      const want = Engine.NAMES[Engine.bestOf(m.table[Engine.cellKey(v, Math.min(10, u + 1), true)], ['H', 'S', 'D'].concat(v[0] === v[1] ? 'P' : []))]; if (!t.includes('Best move' + want)) out.push([u, a, b, t]); }
+    return out; });
+  assert.deepEqual(bad.slice(0, 5), []); assert.equal(await p.evaluate(() => __game.S.decisions), 0); assert.deepEqual(p.errors, []);
+});
+test('live fits every screen size', async () => {
+  const out = [];
+  for (const [w, h] of [[320, 520], [320, 568], [360, 640], [384, 780], [412, 915]]) {
+    const p = await open({ liveSeen: true }, { width: w, height: h }); await p.a('tab', 'live'); const tap = async (...c) => { for (const x of c) await p.a('card', x - 1); };
+    const fits = async n => { await p.waitForTimeout(280); const b = await p.evaluate(() => { const s = document.getElementById('screen'), t = document.querySelector('.table').getBoundingClientRect(), m = document.querySelector('.mid').getBoundingClientRect(), o = []; if (s.scrollWidth > innerWidth || s.scrollHeight > s.clientHeight + 1) o.push('scroll'); document.querySelectorAll('.table .card,.table .slot,.table .tot b,.mid>*').forEach(e => { const r = e.getBoundingClientRect(); if (r.top < t.top || r.bottom > t.bottom || r.left < 0 || r.right > innerWidth) o.push('off ' + e.className); }); document.querySelectorAll('.table .card').forEach(e => { const r = e.getBoundingClientRect(); if (r.bottom > m.top + 1 && r.top < m.bottom - 1) o.push('over'); }); return o; }); if (b.length) out.push(w + 'x' + h + ' ' + n + ' ' + [...new Set(b)]); };
+    await fits('empty'); await tap(1, 10, 6); await fits('two'); await p.shot('live-' + w + 'x' + h); await p.a('lnew'); await tap(6, 2, 2, 2, 2, 2, 2, 1, 1, 1); await fits('nine'); await p.a('lnew');
+    await tap(6, 8, 8); await p.a('lsplit'); await tap(8); await p.a('lsplit'); await tap(8); await p.a('lsplit'); await tap(2, 2, 2); await fits('four hands'); await p.shot('live4-' + w + 'x' + h); await p.close();
+  }
+  assert.deepEqual(out, []);
+});
 test('split aces get one card each', async () => {
   const p = await open({});
   await stack(p, ['A', '6', 'A', '10', '5', '9', '10']); await p.a('deal'); await p.until('play'); await p.a('act', 'P'); await p.until('over');
@@ -289,7 +313,7 @@ test('online table keeps its own rules, changed plays must be learned again', as
   await p.a('close'); await p.waitForTimeout(250); await p.a('tab', 'chart'); assert.match(await p.textContent('#screen'), /no hole card/); assert.equal(await p.textContent('[data-v="H11-10"]'), 'H'); assert.deepEqual(p.errors, []);
 });
 test('readiness check: pauses, survives a restart, grades 200 hands', async () => {
-  const p = await open({}); await p.a('tab', 'drill'); await p.locator('.tbl').scrollIntoViewIfNeeded(); await p.shot('ready-card'); await p.a('settings', 'table'); assert.equal(await p.evaluate(() => __game.S.set.online), true); await p.a('close'); await p.waitForTimeout(250); assert.match(await p.textContent('.tbl'), /Your online table8 decks/); await p.a('ready');
+  const p = await open({}); await p.a('tab', 'drill'); await p.locator('.tbl').scrollIntoViewIfNeeded(); await p.shot('ready-card'); await p.a('settings', 'online'); assert.equal(await p.evaluate(() => __game.S.set.online), true); await p.a('close'); await p.waitForTimeout(250); assert.match(await p.textContent('.tbl'), /Your online table8 decks/); await p.a('ready');
   const best = async n => { for (let i = 0; i < n; i++) await p.evaluate(() => { const k = __game.D.key, m = __game.model; document.querySelector(`[data-a=answer][data-v=${Engine.bestOf(m.table[k], ['H', 'S', 'D'].concat(m.rules.surrender ? 'R' : [], k[0] === 'P' ? 'P' : []))}]`).click(); }); };
   await best(60); await p.shot('ready'); await p.evaluate(() => { __game.late(); }); await p.waitForFunction(() => __game.D.log.length === 61); await p.a('quit'); await p.reload(); await p.a('tab', 'drill');
   assert.match(await p.textContent('#screen'), /Continue from hand 62/); await p.a('ready'); await best(139); await p.waitForSelector('.report');

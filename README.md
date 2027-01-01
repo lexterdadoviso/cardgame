@@ -10,6 +10,7 @@ An offline Android game that teaches perfect blackjack play and grades every dec
 - **Coach**: at the table, tap Coach for a hint, then the rule, then the answer. Three levels: Guide me, When needed, Quiet. It fades as you learn a hand, points out repeated mistakes, and recaps every 20 hands. Hands it helps with don't count toward your grade.
 - **Online table**: a second set of rules for the casino you're preparing for, including no hole card, doubling only on 9 to 11, and a shuffle every hand. Counting is off there. It is for practice beforehand, not for use during real-money play.
 - **Readiness check**: 200 hands with no hints, 15 seconds each, that you can pause.
+- **Live**: enter a dealer card and your own cards by hand and see the best move, through hits and splits. Basic strategy only; nothing is read from the screen and nothing is graded.
 - **Learn**: six basic lessons, six advanced lessons on card counting, a 20-hand drill weighted toward the hands you miss, and a timed 50-hand final exam.
 - **Count**: Hi-Lo running count and true count practice.
 - **Chart**: the full strategy chart. Tap a square for the reason, or switch to your own progress.

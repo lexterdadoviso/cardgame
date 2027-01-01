@@ -7,8 +7,8 @@ android {
         applicationId 'com.lexter.blackjackmaster'
         minSdk 24
         targetSdk 35
-        versionCode 13
-        versionName '1.6'
+        versionCode 14
+        versionName '1.7'
     }
     signingConfigs {
         // Shared sideloading key, so every build can update the one already installed.

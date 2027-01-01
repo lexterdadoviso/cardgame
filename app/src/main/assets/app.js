@@ -10,7 +10,7 @@
   /* ---------- saved progress ---------- */
   function fresh() {
     return { bank: START, bet: 25, set: { h17: true, surrender: true, das: true, decks: 6, bj: 1.5, peek: true, dbl: 'any', cont: false, online: false, coach: 'help', count: false, bots: 0, unit: 25, sound: true }, cells: {}, log: [],
-      hands: 0, decisions: 0, right: 0, lost: 0, wagered: 0, fullDeck: false, tcBest: 0, exam: null, lessons: {}, days: {}, intro: false,
+      hands: 0, decisions: 0, right: 0, lost: 0, wagered: 0, fullDeck: false, tcBest: 0, exam: null, lessons: {}, days: {}, intro: false, liveSeen: false,
       helped: 0, habits: {}, sess: { h: 0, log: [] }, check: null, ready: null, other: null };
   }
   var S = fresh();
@@ -130,6 +130,7 @@
     check: svg('<path d="M12 3l7.500 3v5.500c0 5-3.200 8-7.500 9.500-4.300-1.500-7.500-4.500-7.500-9.500V6z"/><path d="M8.500 12l2.500 2.500 4.500-5"/>'),
     speed: svg('<path d="M4 17a8.500 8.500 0 1 1 16 0"/><path d="M12 16l4-6"/>'),
     coach: svg('<path d="M4 5h16v11h-8l-5 4v-4H4z"/><path d="M8.500 9h7M8.500 12h4"/>'),
+    live: svg('<path d="M9 18h6M10 21h4"/><path d="M8.500 15c-1.800-1.300-3-3.300-3-5.500a6.500 6.500 0 0 1 13 0c0 2.200-1.200 4.200-3 5.500z"/>'),
     gear: svg('<path d="M4 7h9M18 7h2M4 17h2M11 17h9"/><circle cx="15.500" cy="7" r="2.500"/><circle cx="8.500" cy="17" r="2.500"/>')
   };
   var AICON = {
@@ -824,7 +825,7 @@
     var left = checkLeft(), n = left ? S.check.a.length : 0, now = S.ready && S.ready.sig === sig();
     return '<div class="panel">' + title('check', 'Readiness check') + '<p class="dim">200 hands with no hints, ' + READY.secs + ' seconds each. Score an A and you know this table by heart. You can pause and come back.</p><div class="tbl"><p class="small dim">' + (S.set.online ? 'Your online table' : 'Your practice table') + '</p><p>' + rulesText() + '.</p>' +
       (now ? '<p><b>' + (S.ready.score >= READY.pass ? 'Ready: ' : 'Not ready yet: ') + E.letter(S.ready.score) + '</b></p>' : '') + '</div>' +
-      '<button class="btn wide" data-a="ready">' + (left ? 'Continue from hand ' + (n + 1) : now ? 'Take it again' : 'Start the check') + '</button><button class="btn wide" data-a="settings" data-v="table">' + (S.set.online ? 'Change table rules' : 'Set up an online table') + '</button></div>';
+      '<button class="btn wide" data-a="ready">' + (left ? 'Continue from hand ' + (n + 1) : now ? 'Take it again' : 'Start the check') + '</button><button class="btn wide" data-a="settings" data-v="online">' + (S.set.online ? 'Change table rules' : 'Set up an online table') + '</button></div>';
   }
   function renderDrill() {
     var h;
@@ -893,6 +894,67 @@
         '<p class="small dim">A full deck always counts to 0, so the last card stays hidden.</p><button class="btn main wide" data-a="startCount">Flash the cards</button></div>' +
         '<div class="panel">' + title('count', 'True count') + '<p class="dim">Divide the running count by the decks left. This is the number that changes your bets and plays.</p><button class="btn wide" data-a="startTC">Practice true count</button></div></div>';
     }
+    $('screen').innerHTML = h;
+  }
+
+  /* ---------- live: enter a hand card by card and see the best play ---------- */
+  function blankLive() { return { up: null, hands: [[]], i: 0 }; }
+  var V = blankLive(), past = [];
+  function keep() { past.push(JSON.stringify(V)); if (past.length > 60) past.shift(); }
+  function liveState() {
+    var c = V.hands[V.i], t = E.total(vals(c)), split = V.hands.length > 1, s = { c: c, t: t.t, al: null };
+    if (!V.up) s.ask = 'Tap the dealer’s card';
+    else if (c.length < 2) s.ask = split ? 'Tap the card dealt to this hand' : c.length ? 'Tap your second card' : 'Tap your first card';
+    else if (t.t > 21) s.end = 'Bust';
+    else if (t.t === 21) s.end = c.length === 2 && !split ? 'Blackjack' : '21: stand';
+    else if (split && c[0].v === 1 && V.aces) s.end = 'Split aces get one card';
+    else {
+      s.al = ['H', 'S'];
+      if (c.length === 2) {
+        if ((S.set.das || !split) && canDbl(vals(c))) s.al.push('D');
+        if (c[0].v === c[1].v && V.hands.length < 4) s.al.push('P');
+        if (S.set.surrender && !split) s.al.push('R');
+      }
+      s.key = E.cellKey(vals(c), V.up.v, s.al.indexOf('P') >= 0);
+      s.best = E.bestOf(model.table[s.key], s.al);
+      if ('DPR'.indexOf(s.best) >= 0) s.alt = E.bestOf(model.table[s.key], s.al.filter(function (a) { return a !== s.best; }));
+    }
+    s.full = !!s.end;
+    return s;
+  }
+  function liveCard(i) {
+    var s = liveState(); if (s.full) return;
+    keep(); var c = mk(i, rnd(4)); sound('card');
+    if (!V.up) V.up = c; else V.hands[V.i].push(c);
+    render();
+  }
+  function liveSplit() {
+    var s = liveState(); if (!s.al || s.al.indexOf('P') < 0) return;
+    keep(); V.aces = s.c[0].v === 1;
+    V.hands.splice(V.i, 1, [s.c[0]], [s.c[1]]); render();
+  }
+  function liveWhy() {
+    var s = liveState(); if (!s.best) return;
+    sheet('<h2>Best move: ' + E.NAMES[s.best].toLowerCase() + '</h2><p class="dim">' + E.describe(s.key) + '</p><p>' + E.explain(model, s.key, s.best, s.al) + '</p>' + evBars({ ev: model.table[s.key], allowed: s.al, best: s.best }) + '<button class="btn main wide" data-a="close">Close</button>');
+  }
+  function renderLive() {
+    var s = liveState(), multi = V.hands.length > 1, low = innerHeight <= 660, cw = cardWidth(low ? 64 : 84), wide = Math.min(innerWidth, 560) - 16;
+    var size = Math.max.apply(null, V.hands.map(function (c) { return c.length; }));
+    var w = Math.floor(Math.min(cw * (multi ? 0.84 : 1), (wide / V.hands.length - 26) / (1 + (Math.max(2, size) - 1) * 0.48)));
+    var slot = function (on) { return '<div class="slot' + (on ? ' ask' : '') + '"></div>'; };
+    var h = '<div class="bar"><div><span>' + (S.set.online ? 'Online table' : 'Practice table') + '</span><b style="font-size:15px">' + (S.set.decks === 1 ? '1 deck' : S.set.decks + ' decks') + ', ' + (S.set.h17 ? 'hits' : 'stands on') + ' soft 17</b></div><button class="btn small" style="min-height:44px;padding:0 12px" data-a="settings" data-v="table">Rules</button></div>' +
+      '<div class="table live" style="--cw:' + cw + 'px"><div class="seat"><div class="tot">Dealer shows</div><div class="cards few">' + (V.up ? cardHtml(V.up) : slot(true)) + '</div></div><div class="mid" aria-live="polite">';
+    if (s.best) h += '<button class="rec a' + s.best + '" data-a="lwhy"><span>Best move</span><b>' + E.NAMES[s.best] + '</b><u>Why?</u></button><span class="small dim">' +
+      (s.alt ? 'If you can’t, ' + E.NAMES[s.alt].toLowerCase() + '.' : s.best === 'H' ? 'Then tap the card you get.' : 'You’re done with this hand.') + (V.up.v === 1 && s.c.length === 2 && !multi ? ' Say no to insurance.' : '') + '</span>';
+    else h += s.ask || s.end;
+    h += '</div><div class="hands' + (multi ? ' multi' : '') + '" style="' + (multi ? 'gap:4px;' : '') + '--cw:' + w + 'px">' + V.hands.map(function (c, i) {
+      var few = !multi && c.length < 4, blanks = '';
+      for (var n = c.length; n < (multi ? 1 : 2); n++) blanks += slot(V.up && n === c.length);
+      return '<div class="hand seat' + (multi && i === V.i ? ' active' : '') + '"><div class="cards' + (few ? ' few' : '') + '">' + c.map(function (x) { return cardHtml(x); }).join('') + blanks + '</div><div class="tot" style="margin-top:6px">' + (c.length ? totText(c) : 'Your cards') + '</div></div>';
+    }).join('') + '</div></div><div class="acts" style="min-height:0"><div class="keys">' + RANKS.map(function (x, i) { return '<button data-a="card" data-v="' + i + '"' + (s.full ? ' disabled' : '') + '>' + x + '</button>'; }).join('') +
+      '<button class="undo" data-a="lundo" aria-label="Undo"' + (past.length ? '' : ' disabled') + '>' + svg('<path d="M9 7L4 12l5 5"/><path d="M4 12h10a5 5 0 0 1 0 10" transform="translate(0 -3)"/>') + '</button></div><div class="g">' +
+      (s.al && s.al.indexOf('P') >= 0 ? '<button class="btn" data-a="lsplit">I split</button>' : '') + (V.i + 1 < V.hands.length ? '<button class="btn" data-a="lnext"' + (s.c.length < 2 ? ' disabled' : '') + '>Next hand</button>' : '') +
+      '<button class="btn main" data-a="lnew">New hand</button></div></div>';
     $('screen').innerHTML = h;
   }
 
@@ -1003,15 +1065,19 @@
   }
 
   /* ---------- navigation and input ---------- */
-  var tab = 'play', TABS = [['play', 'Play'], ['drill', 'Learn'], ['count', 'Count'], ['chart', 'Chart'], ['report', 'Report']];
+  var tab = 'play', TABS = [['play', 'Play'], ['live', 'Live'], ['drill', 'Learn'], ['count', 'Count'], ['chart', 'Chart'], ['report', 'Report']];
   function render() {
-    ({ play: renderPlay, drill: renderDrill, count: renderCount, chart: renderChart, report: renderReport })[tab]();
+    ({ play: renderPlay, live: renderLive, drill: renderDrill, count: renderCount, chart: renderChart, report: renderReport })[tab]();
     $('nav').innerHTML = TABS.map(function (t) { return '<button data-a="tab" data-v="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '"' + (tab === t[0] ? ' aria-current="page"' : '') + '>' + ICON[t[0]] + t[1] + '</button>'; }).join('');
   }
   function go(t) {
     if (tab === 'count' && t !== 'count') { runId++; C.mode = 'menu'; }
     if (tab === 'drill' && t !== 'drill') { L = null; if (D.secs && D.on) D.on = false; }
     tab = t; render(); $('screen').scrollTop = 0;
+    if (t === 'live' && !S.liveSeen) {
+      S.liveSeen = true; save();
+      sheet('<h2>Before you use this tab</h2><p>Tap the dealer’s card, then yours, and you’ll see the best move. Set the table rules first, because they change some plays.</p><p><b>Check your casino’s terms.</b> Some online casinos don’t allow help like this during real-money hands and can close your account. Don’t use it at a table in a real casino: devices are generally banned there, and in some places it’s a crime.</p><p>Best play lowers the house edge. It doesn’t remove it.</p><button class="btn wide" data-a="settings" data-v="online">Set my casino’s rules</button><button class="btn main wide" data-a="close">Got it</button>');
+    }
   }
   var DO = {
     tab: go, act: act, deal: deal, answer: answer,
@@ -1023,8 +1089,11 @@
     review: function () { sheet('<h2>This hand</h2><p class="dim">Tap a decision to see the reasoning.</p>' + logList(G.log) + '<button class="btn main wide" data-a="close">Close</button>'); },
     log: function (v) { sheet(paper(logs[+v], '<button class="btn main wide" data-a="close">Close</button>')); },
     peek: function () { sheet('<h2>Running count ' + signed(rc) + '</h2><p>True count ' + signed(tc()) + ', with ' + (shoe.length ? shoe.length / 52 : S.set.decks).toFixed(1) + ' decks left.</p><p class="dim">Suggested bet: ' + money(E.gradeBet(5, S.set.unit, tc(), Math.max(5, S.bank)).best) + '. Bet one ' + money(S.set.unit) + ' unit up to a true count of +1, then one unit per point, up to 8.</p><button class="btn main wide" data-a="close">Close</button>'); },
-    settings: function (v) { if (v && !midHand()) { setOnline(true); render(); } sheet(settingsSheet()); if (v) $('sheet').scrollTop = $(v).offsetTop - 16; },
+    settings: function (v) { if (v === 'online') { v = 'table'; if (!midHand()) { setOnline(true); render(); } } sheet(settingsSheet()); if (v) $('sheet').scrollTop = $(v).offsetTop - 16; },
     hint: hint, ready: startReady,
+    card: function (v) { liveCard(+v); }, lsplit: liveSplit, lwhy: liveWhy,
+    lnext: function () { keep(); V.i++; render(); }, lnew: function () { keep(); V = blankLive(); render(); },
+    lundo: function () { if (past.length) V = JSON.parse(past.pop()); render(); },
     preset: function (v) { useRules(PRESETS[v][2]); DO.redraw(); },
     redraw: function () { var y = $('sheet').scrollTop; $('sheet').innerHTML = settingsSheet(); $('sheet').scrollTop = y; render(); },
     set: function (v, el) {
@@ -1080,7 +1149,7 @@
     if (b && !b.disabled) DO[b.getAttribute('data-a')](b.getAttribute('data-v'), b);
     else if (e.target.id === 'scrim') closeSheet();
   });
-  addEventListener('resize', function () { if (tab === 'play') render(); });
+  addEventListener('resize', function () { if (tab === 'play' || tab === 'live') render(); });
   window.onBack = function () {
     if (closer) { closeSheet(); return true; }
     if (tab === 'drill' && L) { DO.leave(); return true; }
@@ -1093,6 +1162,6 @@
   if (!S.intro) { S.intro = true; save(); sheet(helpHtml(true)); }
 
   // Lets the browser test stack the shoe and read state.
-  window.__game = { get L() { return L; }, LESSONS: LESSONS, get S() { return S; }, get G() { return G; }, get rc() { return rc; }, get shoe() { return shoe; }, get busy() { return busy; }, get D() { return D; }, get C() { return C; }, get model() { return model; }, coach: coachNow, late: function () { D.ends = 0; }, rcSet: function (n) { rc = n; },
+  window.__game = { get L() { return L; }, LESSONS: LESSONS, get S() { return S; }, get G() { return G; }, get rc() { return rc; }, get shoe() { return shoe; }, get busy() { return busy; }, get D() { return D; }, get C() { return C; }, get model() { return model; }, get V() { return V; }, coach: coachNow, late: function () { D.ends = 0; }, rcSet: function (n) { rc = n; },
     stack: function (names) { if (shoe.length < 100) newShoe(); names.slice().reverse().forEach(function (r) { shoe.push(mk(RANKS.indexOf(r), rnd(4))); }); } };
 })();
