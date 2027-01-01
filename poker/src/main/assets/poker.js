@@ -1,21 +1,22 @@
-/* The poker trainer's screens. app.js passes in the shared cards, sheets, sounds and marks. */
-window.PokerTrainer = function (kit) {
+/* The poker trainer's screens and saved progress. */
+(function () {
   'use strict';
-  var P = window.PokerEngine, $ = kit.$, KEY = 'poker-trainer-1', STACK = 200, OPEN = 6;
+  var kit = window.PokerKit, P = window.PokerEngine, $ = kit.$, KEY = 'poker-trainer-1', STACK = 200, OPEN = 6;
   var rnd = function (n) { return Math.floor(Math.random() * n); };
   var cash = function (x) { return (x < 0 ? '−$' : '$') + Math.abs(Math.round(x)); };
   var pc = function (x) { return Math.round(x * 100) + '%'; };
   var plural = function (n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); };
 
   /* ---------- saved progress ---------- */
-  function fresh() { return { intro: false, foe: 'mix', net: 0, hands: 0, n: 0, right: 0, helped: 0, log: [], leaks: {}, drills: {}, missed: {}, lessons: {} }; }
+  function fresh() { return { intro: false, sound: true, foe: 'mix', net: 0, hands: 0, n: 0, right: 0, helped: 0, log: [], leaks: {}, drills: {}, missed: {}, lessons: {} }; }
   var S = fresh();
   try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* unreadable save: start clean */ }
+  kit.useSoundSetting(function () { return S.sound; });
   function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* storage full or blocked */ } }
   function avgGrade(list) {
     if (!list.length) return '–';
     var a = list.reduce(function (t, x) { return t + x.s; }, 0) / list.length;
-    return window.Engine.letter(a);
+    return kit.letter(a);
   }
 
   /* ---------- playing a hand ---------- */
@@ -354,7 +355,7 @@ window.PokerTrainer = function (kit) {
   function renderReport() {
     var row = function (k) { var l = S.log.filter(function (x) { return x.k === k; }), g = avgGrade(l); return '<tr><td>' + k + '</td><td class="num">' + (l.length ? Math.round(l.filter(function (x) { return x.s === 100; }).length / l.length * 100) + '% right' : 'No hands yet') + '</td><td class="g' + g.charAt(0) + '">' + g + '</td></tr>'; };
     var leaks = Object.keys(S.leaks).sort(function (a, b) { return S.leaks[b].cost - S.leaks[a].cost || S.leaks[b].n - S.leaks[a].n; });
-    $('screen').innerHTML = '<div class="page"><div class="row"><h1>Poker report</h1><button class="icon" data-a="pSettings" aria-label="Settings">' + kit.ICON.gear + '</button></div><div class="report"><div class="row"><div><h2>Your decisions</h2><p class="dim num">' + plural(S.n, 'decision') + (S.n ? ', ' + Math.round(S.right / S.n * 100) + '% right' : '') + (S.helped ? '<br>' + S.helped + ' with the odds shown' : '') + '</p></div>' + kit.mark(avgGrade(S.log)) + '</div><table>' + ['Starting hands', 'Checked to you', 'Facing a bet'].map(row).join('') + '</table></div>' +
+    $('screen').innerHTML = '<div class="page"><div class="row"><h1>Report card</h1><button class="icon" data-a="pSettings" aria-label="Settings">' + kit.ICON.gear + '</button></div><div class="report"><div class="row"><div><h2>Your decisions</h2><p class="dim num">' + plural(S.n, 'decision') + (S.n ? ', ' + Math.round(S.right / S.n * 100) + '% right' : '') + (S.helped ? '<br>' + S.helped + ' with the odds shown' : '') + '</p></div>' + kit.mark(avgGrade(S.log)) + '</div><table>' + ['Starting hands', 'Checked to you', 'Facing a bet'].map(row).join('') + '</table></div>' +
       '<div><h2>Results</h2><p style="margin-top:6px">Over ' + plural(S.hands, 'hand') + ' you’re ' + (S.net < 0 ? 'down' : 'up') + ' <b class="num">' + cash(Math.abs(S.net)) + '</b> in play money. Luck moves this a lot, so trust your grade first.</p></div>' +
       '<div><h2>Your leaks</h2>' + (leaks.length ? leaks.map(function (k) { var l = S.leaks[k]; return '<div class="log" style="border-color:var(--line)"><span>' + P.LEAKS[k] + '</span><span class="dim small num" style="flex:none">' + plural(l.n, 'time') + (l.cost >= 1 ? ', ' + cash(l.cost) : '') + '</span></div>'; }).join('') : '<p class="dim" style="margin-top:6px">None yet. Mistakes at the table are sorted here by what they cost.</p>') + '</div>' +
       '<div><h2>Drills</h2>' + Object.keys(DRILLS).map(function (k) { var r = S.drills[k]; return '<button class="log" style="border-color:var(--line)" data-a="pDrill" data-v="' + k + '"><span>' + DRILLS[k][0] + '</span><span class="dim small num" style="flex:none">' + (r ? 'Last ' + pc(r.last) + ', best ' + pc(r.best) : 'Not tried') + '</span></button>'; }).join('') + '</div></div>';
@@ -363,8 +364,8 @@ window.PokerTrainer = function (kit) {
   /* ---------- settings and help ---------- */
   function settingsHtml() {
     var seg = function (k, now, list) { return '<div class="seg" style="flex-wrap:wrap">' + list.map(function (x) { return '<button data-a="pSet" data-k="' + k + '" data-v="' + x[0] + '" class="' + (String(now) === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div>'; };
-    return '<h2>Poker settings</h2><div><p class="small dim" style="margin-bottom:6px">Opponent, from the next hand</p>' + seg('foe', S.foe, [['mix', 'Mixed'], ['tight', 'Tight'], ['station', 'Station'], ['aggro', 'Aggressive']]) + '</div><div><p class="small dim" style="margin-bottom:6px">Sound</p>' + seg('sound', kit.soundOn(), [['true', 'On'], ['false', 'Off']]) + '</div>' +
-      '<button class="btn wide" data-a="pHelp">How it works</button><button class="btn wide" data-a="pReset">Reset poker progress</button><button class="btn main wide" data-a="close">Done</button>';
+    return '<h2>Settings</h2><div><p class="small dim" style="margin-bottom:6px">Opponent, from the next hand</p>' + seg('foe', S.foe, [['mix', 'Mixed'], ['tight', 'Tight'], ['station', 'Station'], ['aggro', 'Aggressive']]) + '</div><div><p class="small dim" style="margin-bottom:6px">Sound</p>' + seg('sound', S.sound, [['true', 'On'], ['false', 'Off']]) + '</div>' +
+      '<button class="btn wide" data-a="pHelp">How it works</button><button class="btn wide" data-a="pReset">Reset all progress</button><button class="btn main wide" data-a="close">Done</button>';
   }
   function helpHtml(first) {
     return '<h2>' + (first ? 'Welcome to the poker trainer' : 'How it works') + '</h2><p>Play hands against one opponent. After each decision you see how often you win, the price you’re getting and what your choice costs on average.</p><ul class="lst"><li>Opponents have fixed styles, so their likely hands can be worked out. Real players are less predictable.</li><li>They act first and never re-raise. You choose from two bet sizes or one raise.</li><li>River numbers are exact against these opponents. Flop and turn numbers assume no more betting, so near-ties count as right.</li><li>You get more playable hands, and more callers, than at a real table. Don’t expect these results there.</li></ul>' +
@@ -374,24 +375,34 @@ window.PokerTrainer = function (kit) {
   /* ---------- navigation ---------- */
   var tab = 'play', TABS = [['play', 'Play', 'play'], ['learn', 'Learn', 'learn'], ['hands', 'Hands', 'chart'], ['report', 'Report', 'report']];
   function render() {
-    document.body.className = 'poker';
     ({ play: renderTable, learn: renderLearn, hands: renderHands, report: renderReport })[tab]();
-    $('nav').innerHTML = TABS.map(function (t) { return '<button data-a="pTab" data-v="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '"' + (tab === t[0] ? ' aria-current="page"' : '') + '>' + kit.ICON[t[2]] + t[1] + '</button>'; }).join('') + '<button data-a="tab" data-v="play">' + kit.svg('<rect x="3" y="6" width="10" height="14" rx="2"/><path d="M11 3.500h8a1.500 1.500 0 0 1 1.500 1.500v11"/>') + 'Blackjack</button>';
+    $('nav').innerHTML = TABS.map(function (t) { return '<button data-a="pTab" data-v="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '"' + (tab === t[0] ? ' aria-current="page"' : '') + '>' + kit.ICON[t[2]] + t[1] + '</button>'; }).join('');
   }
   function go(t) { if (t !== 'learn' || tab === 'learn') { D = null; L = null; } tab = t; render(); $('screen').scrollTop = 0; }
   function welcome() { if (!S.intro) { S.intro = true; save(); kit.sheet(helpHtml(true)); } }
   window.__poker = { get S() { return S; }, get G() { return G; }, get D() { return D; }, get tab() { return tab; }, LESSONS: LESSONS, question: question, next: function (cards, seat, foe) { deck = { cards: P.parse(cards), seat: seat, foe: foe }; } };
-  return {
-    render: render, welcome: welcome,
-    back: function () { if (tab === 'learn' && (D || L)) { D = L = null; render(); return true; } if (tab !== 'play') { go('play'); return true; } return false; },
-    actions: {
-      pTab: go, pAct: act, pOdds: odds, pReview: review, pPick: pick, pNext: nextQ, pPage: page, pHand: handSheet,
-      pDeal: function (v, el) { if (G.phase === 'over' && Date.now() - G.endedAt < 500) return; if (G.phase === 'idle' || G.phase === 'over') deal(); }, // a late tap must not skip the result
-      pLog: function (v) { kit.sheet(paper(shownLog[+v], '<button class="btn main wide" data-a="close">Close</button>')); },
-      pDrill: startDrill, pQuit: function () { D = L = null; render(); $('screen').scrollTop = 0; }, pLesson: function (v) { D = null; L = { i: +v, p: 0 }; render(); $('screen').scrollTop = 0; },
-      pSeat: function (v) { seatView = +v; render(); }, pSettings: function () { kit.sheet(settingsHtml()); }, pHelp: function () { kit.sheet(helpHtml()); },
-      pSet: function (v, el) { if (el.getAttribute('data-k') === 'sound') { kit.setSound(v === 'true'); kit.sound('right'); } else { S.foe = v; save(); } $('sheet').innerHTML = settingsHtml(); },
-      pReset: function (v, el) { if (el.dataset.sure) { S = fresh(); S.intro = true; save(); G = { phase: 'idle', log: [] }; D = L = null; kit.closeSheet(); render(); } else { el.dataset.sure = 1; el.textContent = 'Tap again to erase poker progress'; el.style.color = 'var(--pen)'; } }
-    }
+  var DO = {
+    close: function () { kit.closeSheet(); },
+    pTab: go, pAct: act, pOdds: odds, pReview: review, pPick: pick, pNext: nextQ, pPage: page, pHand: handSheet,
+    pDeal: function (v, el) { if (G.phase === 'over' && Date.now() - G.endedAt < 500) return; if (G.phase === 'idle' || G.phase === 'over') deal(); }, // a late tap must not skip the result
+    pLog: function (v) { kit.sheet(paper(shownLog[+v], '<button class="btn main wide" data-a="close">Close</button>')); },
+    pDrill: startDrill, pQuit: function () { D = L = null; render(); $('screen').scrollTop = 0; }, pLesson: function (v) { D = null; L = { i: +v, p: 0 }; render(); $('screen').scrollTop = 0; },
+    pSeat: function (v) { seatView = +v; render(); }, pSettings: function () { kit.sheet(settingsHtml()); }, pHelp: function () { kit.sheet(helpHtml()); },
+    pSet: function (v, el) { if (el.getAttribute('data-k') === 'sound') { S.sound = v === 'true'; save(); kit.sound('right'); } else { S.foe = v; save(); } $('sheet').innerHTML = settingsHtml(); },
+    pReset: function (v, el) { if (el.dataset.sure) { S = fresh(); S.intro = true; save(); G = { phase: 'idle', log: [] }; D = L = null; kit.closeSheet(); render(); } else { el.dataset.sure = 1; el.textContent = 'Tap again to erase everything'; el.style.color = 'var(--pen)'; } }
   };
-};
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-a]');
+    if (b && !b.disabled) DO[b.getAttribute('data-a')](b.getAttribute('data-v'), b);
+    else if (e.target.id === 'scrim') kit.closeSheet();
+  });
+  addEventListener('resize', render);
+  // Android's back button. True means it was used here; false leaves the app.
+  window.onBack = function () {
+    if (kit.isOpen()) { kit.closeSheet(); return true; }
+    if (tab === 'learn' && (D || L)) { D = L = null; render(); return true; }
+    if (tab !== 'play') { go('play'); return true; }
+    return false;
+  };
+  render(); welcome();
+})();

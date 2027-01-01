@@ -1,6 +1,6 @@
 // Poker maths, checked against known totals and a separate, deliberately simple evaluator.
 const test = require('node:test'), assert = require('node:assert');
-const P = require('../app/src/main/assets/poker-engine.js');
+const P = require('../poker/src/main/assets/poker-engine.js');
 const near = (a, b, tol, m) => assert.ok(Math.abs(a - b) <= tol, `${m || ''} ${a} should be ${b} +/- ${tol}`);
 const id = n => P.COMBOS.findIndex(c => { const h = P.parse(n); return h.includes(c[0]) && h.includes(c[1]); });
 const only = (...hands) => { const w = new Float64Array(1326); hands.forEach(h => { w[id(h)] = 1; }); return w; };

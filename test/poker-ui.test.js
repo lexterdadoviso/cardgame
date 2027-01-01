@@ -1,7 +1,7 @@
 // Drives the poker trainer in Chromium. Needs Playwright: node --test test/poker-ui.test.js
 const test = require('node:test'), assert = require('node:assert'), path = require('path'), fs = require('fs');
 const { chromium } = require('playwright');
-const URL = 'file://' + path.resolve(__dirname, '../app/src/main/assets/index.html');
+const URL = 'file://' + path.resolve(__dirname, '../poker/src/main/assets/index.html');
 const SHOTS = process.env.SHOTS; if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 const SIZES = [[384, 780], [320, 520], [360, 640], [412, 915], [800, 1200]];
 let browser;
@@ -11,7 +11,7 @@ async function open(save = {}, size = [384, 780]) {
   const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, reducedMotion: 'reduce' }), p = await ctx.newPage();
   p.errors = []; p.on('pageerror', e => p.errors.push(e.message));
   await p.goto(URL);
-  await p.evaluate(s => { localStorage.setItem('blackjack-master-1', JSON.stringify({ intro: true, poker: true, set: { sound: false } })); localStorage.setItem('poker-trainer-1', JSON.stringify(s)); }, { intro: true, ...save });
+  await p.evaluate(s => { localStorage.setItem('poker-trainer-1', JSON.stringify(s)); }, { intro: true, sound: false, ...save });
   await p.reload();
   p.a = (a, v) => p.click(`[data-a="${a}"]` + (v === undefined ? '' : `[data-v="${v}"]`));
   p.shot = async n => { if (SHOTS) { await p.waitForTimeout(250); await p.screenshot({ path: `${SHOTS}/${n}.png` }); } };
@@ -35,11 +35,11 @@ const layout = (p, table) => p.evaluate(t => {
 }, table);
 
 test.describe('poker', { concurrency: 3 }, () => {
-test('opens from blackjack, welcomes once, remembers where you were', async () => {
+test('welcomes once, is only poker, keeps progress', async () => {
   const p = await open({ intro: false }); await p.shot('p-welcome'); await p.close();
-  await p.a('tab', 'play'); assert.match(await p.textContent('nav'), /Count/); assert.ok(await p.$('[data-a=deal]'));
-  await p.reload(); assert.ok(await p.$('[data-a=deal]')); await p.a('tab', 'poker'); assert.ok(!(await p.$('#sheet.open')));
-  await p.reload(); assert.ok(await p.$('[data-a=pDeal]')); assert.deepEqual(p.errors, []);
+  assert.equal(await p.textContent('nav'), 'PlayLearnHandsReport'); assert.doesNotMatch(await p.content(), /blackjack/i);
+  await p.deal('9h 3d Ac Kc Ad Kh 9d 4s 2c', 1, 'tight'); await p.a('pAct', 'fold'); await p.reload(); assert.ok(!(await p.$('#sheet.open'))); assert.equal((await S(p)).n, 1);
+  await p.a('pSettings'); await p.click('[data-k=sound][data-v=true]'); await p.reload(); assert.equal((await S(p)).sound, true); assert.deepEqual(p.errors, []);
 });
 test('a scripted hand: right plays, pot, winnings and review add up', async () => {
   const p = await open(); await p.shot('p-idle');
@@ -89,7 +89,8 @@ for (const foe of ['tight', 'station', 'aggro', 'mix']) test('long autoplay reco
     while (out.hands < 400 && performance.now() < end) {
       document.querySelector('[data-a=pDeal]').click(); const all = __poker.G; if (new Set([...all.hero, ...all.vil, ...all.runout]).size !== 9) out.bad.push('duplicate cards');
       for (let i = 0; i < 12 && __poker.G.phase !== 'over'; i++) {
-        const b = [...document.querySelectorAll('[data-a=pAct]')], x = b[Math.floor(Math.random() * b.length)], g = __poker.G; if (Math.random() < 0.5 && x.dataset.v === 'fold') continue; out.acts[x.dataset.v] = (out.acts[x.dataset.v] || 0) + 1;
+        const b = [...document.querySelectorAll('[data-a=pAct]')], x = out.hands % 4 ? b[Math.floor(Math.random() * b.length)] : b[b.length - 1], g = __poker.G; // every fourth hand bets the most it can, so all-ins happen
+        if (Math.random() < 0.5 && x.dataset.v === 'fold') continue; out.acts[x.dataset.v] = (out.acts[x.dataset.v] || 0) + 1;
         if (g.phase === 'play') { out.post++; if (g.pot !== 2 * g.put + 1 + g.toCall) out.bad.push('pot ' + g.pot + ' put ' + g.put + ' call ' + g.toCall); if (g.put + g.stack !== 200 || g.stack <= 0) out.bad.push('stack ' + g.stack); if (!(g.w[g.i] > 0)) out.bad.push('their real hand was ruled out'); }
         x.click(); await W(0); const c = document.querySelector('#sheet.open [data-a=close]'); if (c) { if (/NaN|undefined|Infinity/.test(document.getElementById('sheet').textContent)) out.bad.push(document.getElementById('sheet').textContent); c.click(); await W(0); }
       }
@@ -100,7 +101,7 @@ for (const foe of ['tight', 'station', 'aggro', 'mix']) test('long autoplay reco
     }
     if (Math.abs(net - __poker.S.net) > 1e-9) out.bad.push('net total'); out.n = __poker.S.n; out.sum = Object.values(__poker.S.leaks).reduce((a, l) => a + l.n, 0) + __poker.S.right; return out;
   });
-  console.log(foe, JSON.stringify(r)); assert.deepEqual(r.bad, []); assert.ok(r.hands >= 100 && r.allin > 0 && r.post > 50); assert.equal(r.sum, r.n); assert.deepEqual(p.errors, []);
+  console.log(foe, JSON.stringify(r)); assert.deepEqual(r.bad, []); assert.ok(r.hands >= 100 && r.allin > 0 && r.post > 50, JSON.stringify(r)); assert.equal(r.sum, r.n); assert.deepEqual(p.errors, []);
 });
 for (const size of SIZES) test('table and pages fit ' + size.join(' x '), async () => {
   const p = await open({}, size), n = size.join('x'); assert.deepEqual(await layout(p, true), []);
@@ -156,7 +157,6 @@ test('chart, back button, settings, damaged save and reset', async () => {
   await p.a('pSeat', 0); assert.match(await p.textContent('#screen'), /Under the gun raises 16%/); await p.a('pHand', 'KTo'); assert.match(await p.textContent('#sheet'), /Raise from the hijack or later/); assert.equal(await p.evaluate(() => onBack()), true); await p.waitForFunction(() => !document.querySelector('#sheet.open'));
   assert.equal(await p.evaluate(() => onBack()), true); assert.equal(await p.evaluate(() => __poker.tab), 'play'); assert.equal(await p.evaluate(() => onBack()), false);
   await p.a('pSettings'); await p.shot('p-settings'); await p.a('pSet', 'aggro'); assert.equal((await S(p)).foe, 'aggro'); await p.a('pReset'); await p.a('pReset'); assert.equal((await S(p)).foe, 'mix');
-  assert.equal(await p.evaluate(() => JSON.parse(localStorage.getItem('blackjack-master-1')).intro), true, 'blackjack progress is untouched');
   await p.evaluate(() => localStorage.setItem('poker-trainer-1', '{oops')); await p.reload(); assert.ok(await p.$('[data-a=pDeal]')); assert.deepEqual(p.errors, []);
 });
 });

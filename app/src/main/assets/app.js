@@ -11,7 +11,7 @@
   function fresh() {
     return { bank: START, bet: 25, set: { h17: true, surrender: true, das: true, decks: 6, bj: 1.5, peek: true, dbl: 'any', cont: false, online: false, coach: 'help', count: false, bots: 0, unit: 25, sound: true }, cells: {}, log: [],
       hands: 0, decisions: 0, right: 0, lost: 0, wagered: 0, fullDeck: false, tcBest: 0, exam: null, lessons: {}, days: {}, intro: false,
-      poker: false, helped: 0, habits: {}, sess: { h: 0, log: [] }, check: null, ready: null, other: null };
+      helped: 0, habits: {}, sess: { h: 0, log: [] }, check: null, ready: null, other: null };
   }
   var S = fresh();
   try {
@@ -126,8 +126,6 @@
     drill: svg('<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><path d="M12 12h.01"/>'),
     count: svg('<path d="M4 8h7M7.500 4.500v7M13 16h7"/><path d="M18 4L6 20"/>'),
     chart: svg('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M4 15h16M10 4v16M15 4v16"/>'),
-    poker: svg('<path d="M12 4C8 8.500 5 10.500 5 13.500a3.300 3.300 0 0 0 6 1.800c0 2-.6 3.200-1.800 4.700h5.600c-1.200-1.500-1.800-2.700-1.800-4.700a3.300 3.300 0 0 0 6-1.800C19 10.500 16 8.500 12 4z"/>'),
-    learn: svg('<path d="M12 6.500C10 5 7 4.500 4 5v13c3-.5 6 0 8 1.500 2-1.500 5-2 8-1.500V5c-3-.5-6 0-8 1.500zM12 6.500v13"/>'),
     report: svg('<path d="M6 3h9l4 4v14H6z"/><path d="M9 13l2.500 2.500L16 10"/>'),
     coach: svg('<path d="M4 5h16v11h-8l-5 4v-4H4z"/><path d="M8.500 9h7M8.500 12h4"/>'),
     gear: svg('<path d="M4 7h9M18 7h2M4 17h2M11 17h9"/><circle cx="15.500" cy="7" r="2.500"/><circle cx="8.500" cy="17" r="2.500"/>')
@@ -976,21 +974,18 @@
   }
 
   /* ---------- navigation and input ---------- */
-  var tab = 'play', TABS = [['play', 'Play'], ['drill', 'Learn'], ['count', 'Count'], ['chart', 'Chart'], ['report', 'Report'], ['poker', 'Poker']];
+  var tab = 'play', TABS = [['play', 'Play'], ['drill', 'Learn'], ['count', 'Count'], ['chart', 'Chart'], ['report', 'Report']];
   function render() {
-    if (tab === 'poker') return Poker.render();
-    document.body.className = '';
     ({ play: renderPlay, drill: renderDrill, count: renderCount, chart: renderChart, report: renderReport })[tab]();
     $('nav').innerHTML = TABS.map(function (t) { return '<button data-a="tab" data-v="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '"' + (tab === t[0] ? ' aria-current="page"' : '') + '>' + ICON[t[0]] + t[1] + '</button>'; }).join('');
   }
   function go(t) {
     if (tab === 'count' && t !== 'count') { runId++; C.mode = 'menu'; }
     if (tab === 'drill' && t !== 'drill') { L = null; if (D.secs && D.on) D.on = false; }
-    if (t === 'poker' !== S.poker) { S.poker = t === 'poker'; save(); }
     tab = t; render(); $('screen').scrollTop = 0;
   }
   var DO = {
-    tab: function (t) { go(t); if (t === 'poker') Poker.welcome(); }, act: act, deal: deal, answer: answer,
+    tab: go, act: act, deal: deal, answer: answer,
     ins: function (v) { insurance(v === '1'); },
     chip: function (v) { sound('chip'); S.bet = Math.min(S.bet + +v, Math.floor(S.bank / 5) * 5); save(); render(); },
     clear: function () { S.bet = 0; render(); },
@@ -1056,23 +1051,17 @@
     if (b && !b.disabled) DO[b.getAttribute('data-a')](b.getAttribute('data-v'), b);
     else if (e.target.id === 'scrim') closeSheet();
   });
-  addEventListener('resize', function () { if (tab === 'play' || tab === 'poker') render(); });
+  addEventListener('resize', function () { if (tab === 'play') render(); });
   window.onBack = function () {
     if (closer) { closeSheet(); return true; }
-    if (tab === 'poker') return Poker.back();
     if (tab === 'drill' && L) { DO.leave(); return true; }
     if (tab === 'drill' && D.on) { DO.quit(); return true; }
     if (tab === 'count' && C.mode !== 'menu') { DO.cmenu(); return true; }
     if (tab !== 'play') { go('play'); return true; }
     return false;
   };
-  var Poker = window.PokerTrainer({ $: $, sheet: sheet, closeSheet: closeSheet, mark: mark, stamp: stamp, buzz: buzz, sound: sound, cardHtml: cardHtml, stack: stack, svg: svg, ICON: ICON,
-    card: function (n) { return mk((n >> 2) === 12 ? 0 : (n >> 2) + 1, n & 3); }, isOpen: function () { return !!closer; }, setSound: function (on) { S.set.sound = on; save(); }, soundOn: function () { return S.set.sound; } });
-  Object.assign(DO, Poker.actions);
-  if (S.poker) tab = 'poker';
   newShoe(); render();
-  if (tab === 'poker') Poker.welcome();
-  else if (!S.intro) { S.intro = true; save(); sheet(helpHtml(true)); }
+  if (!S.intro) { S.intro = true; save(); sheet(helpHtml(true)); }
 
   // Lets the browser test stack the shoe and read state.
   window.__game = { get L() { return L; }, LESSONS: LESSONS, get S() { return S; }, get G() { return G; }, get rc() { return rc; }, get shoe() { return shoe; }, get busy() { return busy; }, get D() { return D; }, get C() { return C; }, get model() { return model; }, coach: coachNow, late: function () { D.ends = 0; }, rcSet: function (n) { rc = n; },
