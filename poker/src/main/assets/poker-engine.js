@@ -211,7 +211,7 @@
   /* Mistakes are graded by their cost as a share of the pot. Before the river the estimate is rougher, so near-ties count as right. */
   function grade(s, opt, chosen) {
     var best = opt.list.reduce(function (a, b) { return b.ev > a.ev ? b : a; }), mine = opt.list.filter(function (x) { return x.a === chosen; })[0];
-    var loss = best.ev - mine.ev, part = loss / s.pot, ok = part <= (s.board.length === 5 ? 0.015 : 0.04);
+    var loss = best.ev - mine.ev, part = loss / s.pot, ok = part <= (s.slack || (s.board.length === 5 ? 0.015 : 0.04));
     var g = ok ? 'A+' : part < 0.07 ? 'B' : part < 0.15 ? 'C' : part < 0.3 ? 'D' : 'F', up = { half: 1, pot: 1, raise: 1 }, leak = null;
     if (!ok) leak = chosen === 'fold' ? 'fold' : best.a === 'fold' ? (chosen === 'call' ? 'call' : 'wild') : up[chosen] && up[best.a] ? 'size' : up[chosen] ? 'wild' : 'passive';
     return { kind: 'post', chosen: chosen, best: ok ? chosen : best.a, top: best.a, ok: ok, loss: ok ? 0 : loss, part: part, grade: g, score: SCORE[g], leak: leak, opt: opt,

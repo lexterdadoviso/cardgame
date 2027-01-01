@@ -37,7 +37,7 @@ const layout = (p, table) => p.evaluate(t => {
 test.describe('poker', { concurrency: 3 }, () => {
 test('welcomes once, is only poker, keeps progress', async () => {
   const p = await open({ intro: false }); await p.shot('p-welcome'); await p.close();
-  assert.equal(await p.textContent('nav'), 'PlayLearnHandsReport'); assert.doesNotMatch(await p.content(), /blackjack/i);
+  assert.equal(await p.textContent('nav'), 'PlayLiveLearnHandsReport'); assert.doesNotMatch(await p.content(), /blackjack/i);
   await p.deal('9h 3d Ac Kc Ad Kh 9d 4s 2c', 1, 'tight'); await p.a('pAct', 'fold'); await p.reload(); assert.ok(!(await p.$('#sheet.open'))); assert.equal((await S(p)).n, 1);
   await p.a('pSettings'); await p.click('[data-k=sound][data-v=true]'); await p.reload(); assert.equal((await S(p)).sound, true); assert.deepEqual(p.errors, []);
 });

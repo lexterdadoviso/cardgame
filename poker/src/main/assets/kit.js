@@ -40,6 +40,7 @@ window.PokerKit = (function () {
   var ICON = {
     play: svg('<rect x="4" y="5" width="10" height="15" rx="2"/><path d="M9 5l1-1.5L20 6l-3 12-3 .5"/>'),
     chart: svg('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M4 15h16M10 4v16M15 4v16"/>'),
+    live: svg('<ellipse cx="12" cy="12" rx="6.500" ry="4.500"/><path d="M12 3.500h.01M12 20.500h.01M3.500 8h.01M20.500 8h.01M3.500 16h.01M20.500 16h.01" stroke-width="3"/>'),
     learn: svg('<path d="M12 6.500C10 5 7 4.500 4 5v13c3-.5 6 0 8 1.500 2-1.500 5-2 8-1.500V5c-3-.5-6 0-8 1.500zM12 6.500v13"/>'),
     report: svg('<path d="M6 3h9l4 4v14H6z"/><path d="M9 13l2.500 2.500L16 10"/>'),
     coach: svg('<path d="M4 5h16v11h-8l-5 4v-4H4z"/><path d="M8.500 9h7M8.500 12h4"/>'),

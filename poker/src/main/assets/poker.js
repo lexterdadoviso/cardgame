@@ -8,7 +8,7 @@
   var plural = function (n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); };
 
   /* ---------- saved progress ---------- */
-  function fresh() { return { intro: false, sound: true, foe: 'mix', net: 0, hands: 0, n: 0, right: 0, helped: 0, log: [], leaks: {}, drills: {}, missed: {}, lessons: {} }; }
+  function fresh() { return { intro: false, sound: true, foe: 'mix', net: 0, hands: 0, n: 0, right: 0, helped: 0, log: [], leaks: {}, drills: {}, missed: {}, lessons: {}, live: null, coach: 'ask', liveNet: 0, liveHands: 0 }; }
   var S = fresh();
   try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* unreadable save: start clean */ }
   kit.useSoundSetting(function () { return S.sound; });
@@ -61,13 +61,13 @@
     G.names = [P.describe(a), P.describe(b)];
     finish(net, a > b ? 'You win ' + cash(net) : a < b ? 'You lose ' + cash(-net) : 'Split pot', true);
   }
-  function record(g) {
-    if (G.hint) g.help = true;
-    G.log.push(g);
+  function record(g, hand) {
+    if (hand.hint) g.help = true;
+    hand.log.push(g);
     if (g.help) S.helped++;
     else {
       S.n++; if (g.ok) S.right++;
-      S.log.push({ s: g.score, k: g.kind === 'open' ? 'Starting hands' : g.toCall ? 'Facing a bet' : 'Checked to you' }); if (S.log.length > 500) S.log.shift();
+      S.log.push({ s: g.score, k: g.kind !== 'post' ? 'Starting hands' : g.toCall ? 'Facing a bet' : 'Checked to you' }); if (S.log.length > 500) S.log.shift();
       if (g.leak) { var l = S.leaks[g.leak] || (S.leaks[g.leak] = { n: 0, cost: 0 }); l.n++; l.cost += g.loss; }
       if (g.kind === 'open') noteOpen(g);
     }
@@ -80,7 +80,7 @@
     if (G.phase === 'pre') g = P.gradeOpen(P.className(G.hero[0], G.hero[1]), G.seat, a === 'open');
     else if (G.phase === 'play') g = P.grade(spot(), calc(), a);
     else return;
-    G.busy = true; record(g);
+    G.busy = true; record(g, G);
     var mine = G;
     if (g.ok) kit.stamp(g.help ? '✓' : g.grade, DID[a]);
     else { kit.buzz(60); await kit.sheet(paper(g, '<button class="btn main wide" data-a="close">Continue</button>')); }
@@ -120,21 +120,21 @@
       '<p>' + g.name + (t < 4 ? ' is only worth raising from the ' + P.SEATS[t][1].toLowerCase() + (t < 3 ? ' or later' : '') + '. Here ' + behind + ' players are still to act, so someone holds a better hand too often.' : ' isn’t on the chart from any seat. It rarely makes a hand good enough to win a big pot.') + '</p>';
   }
   function why(g) {
-    var o = g.opt, best = find(g, g.best), out = '<p>';
+    var o = g.opt, best = find(g, g.best), out = '<p>', many = g.live && g.rivals > 1, they = g.live ? 'everyone folds ' : 'they fold ';
     if (g.toCall) {
-      out += 'Calling ' + cash(g.toCall) + ' could win a pot of ' + cash(g.pot + g.toCall) + ', so you need to win <b>' + pc(o.need) + '</b> of the time. Against the hands this player bets with, you win <b>' + pc(o.win) + '</b>.';
+      out += 'Calling ' + cash(g.toCall) + ' could win a pot of ' + cash(g.pot + g.toCall) + ', so you need to win <b>' + pc(o.need) + '</b> of the time. ' + (many ? 'Against everyone still in' : 'Against the hands ' + (g.who || 'this player') + ' bets with') + ', you win <b>' + pc(o.win) + '</b>.';
       out += best.a === 'fold' ? ' That isn’t enough.' : best.a === 'call' ? ' That’s enough to call.' : '';
-      if (best.a === 'raise') out += ' Raising earns more: they fold ' + pc(best.folds) + ' of the time, and when they call you still win ' + pc(best.called) + '.';
+      if (best.a === 'raise') out += ' Raising earns more: ' + they + pc(best.folds) + ' of the time, and when they call you still win ' + pc(best.called) + '.';
     } else {
-      out += 'You win <b>' + pc(o.win) + '</b> of the time against the hands this player checks with.';
-      if (best.a === 'check') { var b = find(g, g.chosen === 'check' ? 'half' : g.chosen) || o.list[1]; if (b) out += ' If you bet ' + cash(b.amount) + ', they fold ' + pc(b.folds) + ' of the time, and when they call you win ' + pc(b.called) + '. ' + (b.called < 0.5 ? 'Better hands call and worse hands fold, so checking is better.' : 'Checking does at least as well.'); }
-      else out += ' If you bet ' + cash(best.amount) + ', they fold ' + pc(best.folds) + ' of the time, and when they call you win ' + pc(best.called) + '. ' + (best.called >= 0.5 ? 'Enough worse hands pay you to make betting better.' : 'The folds win you enough pots to make betting better.');
+      out += 'You win <b>' + pc(o.win) + '</b> of the time against ' + (many ? 'the ' + g.rivals + ' players still in.' : g.live ? 'the hands they could have.' : 'the hands this player checks with.');
+      if (best.a === 'check') { var b = find(g, g.chosen === 'check' ? 'half' : g.chosen) || o.list[1]; if (b) out += ' If you bet ' + cash(b.amount) + ', ' + they + pc(b.folds) + ' of the time, and when they call you win ' + pc(b.called) + '. ' + (b.called < 0.5 ? 'Better hands call and worse hands fold, so checking is better.' : 'Checking does at least as well.'); }
+      else out += ' If you bet ' + cash(best.amount) + ', ' + they + pc(best.folds) + ' of the time, and when they call you win ' + pc(best.called) + '. ' + (best.called >= 0.5 ? 'Enough worse hands pay you to make betting better.' : 'The folds win you enough pots to make betting better.');
     }
     return out + '</p>';
   }
   var MIX = ['Two pair or better', 'One pair', 'Draw', 'Nothing yet'];
-  function mixHtml(m, river) {
-    return '<div><p class="small dim" style="margin-bottom:8px">Hands they could have here</p><div class="mixbar" aria-hidden="true">' + m.map(function (x, i) { return x > 0.004 ? '<i class="mx' + i + '" style="width:' + x * 100 + '%"></i>' : ''; }).join('') + '</div><div class="mixkey num">' +
+  function mixHtml(m, river, title) {
+    return '<div><p class="small dim" style="margin-bottom:8px">' + (title || 'Hands they could have here') + '</p><div class="mixbar" aria-hidden="true">' + m.map(function (x, i) { return x > 0.004 ? '<i class="mx' + i + '" style="width:' + x * 100 + '%"></i>' : ''; }).join('') + '</div><div class="mixkey num">' +
       m.map(function (x, i) { return i === 2 && river ? '' : '<span><i class="mx' + i + '"></i>' + (i === 3 && river ? 'Nothing' : MIX[i]) + ' ' + pc(x) + '</span>'; }).join('') + '</div></div>';
   }
   function bars(g) {
@@ -145,12 +145,12 @@
     }).join('') + '</div></div>';
   }
   function paper(g, btn) {
-    var open = g.kind === 'open', head = g.ok ? (open ? DID[g.chosen === 'raise' ? 'open' : 'fold'] : DID[g.chosen]) : 'Better: ' + (open ? g.best : lower(label(find(g, g.best))));
-    var did = open ? (g.chosen === 'raise' ? 'raised' : 'folded') : ({ fold: 'folded', check: 'checked', call: 'called', half: 'bet ' + cash((find(g, 'half') || {}).amount || 0), pot: 'bet ' + cash((find(g, 'pot') || {}).amount || 0), raise: 'raised to ' + cash((find(g, 'raise') || {}).amount || 0) })[g.chosen];
-    return '<div class="row"><div><h2>' + head + '</h2><p class="dim">' + (open ? g.name + ' from the ' + P.SEATS[g.seat][1].toLowerCase() : 'You had ' + cardsText(g.hero) + ' on ' + cardsText(g.board)) + '. You ' + did + '.</p></div>' + kit.mark(g.help && g.ok ? '✓' : g.grade) + '</div>' +
-      (open ? openWhy(g) : why(g) + mixHtml(g.opt.mix, g.board.length === 5) + bars(g) + (g.ok ? '' : '<p>Your choice costs about <b>' + (g.loss < 1 ? 'under $1' : cash(g.loss)) + '</b> on average, whatever happens this time.</p>') +
+    var open = g.kind !== 'post', head = g.ok ? (open ? DID[g.chosen] : DID[g.chosen]) : 'Better: ' + (open ? g.best : lower(label(find(g, g.best))));
+    var did = open ? ({ raise: 'raised', fold: 'folded', call: 'called' })[g.chosen] : ({ fold: 'folded', check: 'checked', call: 'called', half: 'bet ' + cash((find(g, 'half') || {}).amount || 0), pot: 'bet ' + cash((find(g, 'pot') || {}).amount || 0), raise: 'raised to ' + cash((find(g, 'raise') || {}).amount || 0) })[g.chosen];
+    return '<div class="row"><div><h2>' + head + '</h2><p class="dim">' + (open ? g.name + ' from the ' + (g.seatName || P.SEATS[g.seat][1].toLowerCase()) : 'You had ' + cardsText(g.hero) + ' on ' + cardsText(g.board)) + '. You ' + did + '.</p></div>' + kit.mark(g.help && g.ok ? '✓' : g.grade) + '</div>' +
+      (g.why ? '<p>' + g.why + '</p>' : open ? openWhy(g) : why(g) + mixHtml(g.opt.mix, g.board.length === 5, g.live && (g.who && g.toCall ? 'Hands ' + g.who + ' could have here' : g.rivals > 1 ? 'Hands the others could have, on average' : '')) + bars(g) + (g.ok ? '' : '<p>Your choice costs about <b>' + (g.loss < 1 ? 'under $1' : cash(g.loss)) + '</b> on average, whatever happens this time.</p>') +
         (g.board.length < 5 ? '<p class="small dim">An estimate: it assumes no more betting after ' + STREET[g.board.length] + '.</p>' : '')) +
-      (g.help ? '<p class="small dim">You looked at the odds first, so this doesn’t count toward your grade.</p>' : '') + btn;
+      (g.help ? '<p class="small dim">' + (g.coached ? 'The coach helped' : 'You looked at the odds first') + ', so this doesn’t count toward your grade.</p>' : '') + btn;
   }
   function odds() {
     if (G.busy || G.phase !== 'pre' && G.phase !== 'play') return;
@@ -197,12 +197,150 @@
   }
   var shownLog = [];
   function review() {
-    shownLog = G.log;
-    kit.sheet('<h2>This hand</h2>' + (G.shown ? '' : '<p class="dim">They had ' + cardsText(G.vil) + '.</p>') + '<p class="dim">Tap a decision to see the reasoning.</p><div>' + G.log.map(function (g, i) {
-      return '<button class="log" data-a="pLog" data-v="' + i + '"><b class="' + (g.ok ? 'ok' : g.grade === 'B' ? 'mid2' : '') + '">' + (g.help && g.ok ? '✓' : g.grade) + '</b><span>' + (g.kind === 'open' ? 'Before the flop: ' + (g.chosen === 'raise' ? 'raise' : 'fold') : STREET[g.board.length].replace('the ', '').replace(/^./, function (x) { return x.toUpperCase(); }) + ': ' + lower(label(find(g, g.chosen)))) + '</span></button>';
-    }).join('') + '</div><button class="btn main wide" data-a="close">Close</button>');
+    kit.sheet('<h2>This hand</h2>' + (G.shown ? '' : '<p class="dim">They had ' + cardsText(G.vil) + '.</p>') + logHtml(G.log));
+  }
+  function logHtml(list) {
+    shownLog = list;
+    return '<p class="dim">Tap a decision to see the reasoning.</p><div>' + list.map(function (g, i) {
+      return '<button class="log" data-a="pLog" data-v="' + i + '"><b class="' + (g.ok ? 'ok' : g.grade === 'B' ? 'mid2' : '') + '">' + (g.help && g.ok ? '✓' : g.grade) + '</b><span>' + (g.kind !== 'post' ? 'Before the flop: ' + g.chosen : STREET[g.board.length].replace('the ', '').replace(/^./, function (x) { return x.toUpperCase(); }) + ': ' + lower(label(find(g, g.chosen)))) + '</span></button>';
+    }).join('') + '</div><button class="btn main wide" data-a="close">Close</button>';
   }
 
+  /* ---------- live table: six players, chips that carry over, and a coach to ask ---------- */
+  var R = window.PokerLive, T = null, V = { on: false, log: [] }, PACE = 420, liveDeck = null;
+  var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  if (S.live) { T = R.newTable(S.live.styles); T.btn = S.live.btn; T.players.forEach(function (p, i) { p.stack = S.live.stacks[i]; }); }
+  function keepTable() { S.live = T && { styles: T.players.slice(1).map(function (p) { return p.style; }), btn: T.btn, stacks: T.players.map(function (p) { return p.stack; }) }; save(); }
+  function sit() {
+    var mixed = ['tight', 'tight', 'station', 'aggro', rnd(2) ? 'aggro' : 'station'];
+    for (var i = 4; i > 0; i--) { var j = rnd(i + 1), x = mixed[i]; mixed[i] = mixed[j]; mixed[j] = x; }
+    T = R.newTable(mixed); V = { on: false, log: [] }; keepTable(); liveHand();
+  }
+  function topUp() { if (T && !V.on && T.players[0].stack < R.BUY) { T.players[0].stack = R.BUY; keepTable(); kit.sound('chip'); liveHand(); } }
+  function leaveTable() { if (V.on) return; T = null; V = { on: false, log: [] }; keepTable(); render(); }
+  async function liveHand() {
+    if (V.on || T.players[0].stack < 1) return;
+    V = { on: true, log: [], level: 0, hint: false };
+    var d = liveDeck; liveDeck = null;
+    if (d) { T.btn = (d.btn + 5) % 6; if (d.styles) d.styles.forEach(function (s, i) { T.players[i + 1].style = s; }); }
+    R.start(T, d && P.parse(d.cards).concat(P.shuffled(P.parse(d.cards))));
+    V.deal = true; kit.sound('card'); liveRender(); await run();
+  }
+  function liveRender() { if (tab === 'live') render(); }
+  /* Let everyone else act until it's your turn or the hand is over. */
+  async function run() {
+    var me = V;
+    while (!T.over && T.turn !== 0) {
+      await wait(T.players[0].folded ? PACE / 4 : PACE);
+      if (me !== V) return; // table was left or reset meanwhile
+      if (T.turn < 0) { var from = T.board.length; R.next(T); if (T.board.length > from) { V.newFrom = from; kit.sound('card'); } } else { R.bot(T); if (/\$|Call|All/.test(T.players[lastActor()].last)) kit.sound('chip'); }
+      if (!T.over && T.turn !== 0) liveRender();
+    }
+    V.level = S.coach === 'on' ? 3 : 0; V.hint = V.level > 0; V.sum = null;
+    if (T.over) {
+      V.on = false; V.over = true; V.endedAt = Date.now(); var net = T.players[0].net;
+      S.liveNet += net; S.liveHands++; keepTable(); if (net > 0) kit.sound('win');
+    }
+    liveRender();
+  }
+  function lastActor() { for (var i = T.turn < 0 ? 5 : T.turn - 1, k = 0; k < 6; k++, i--) { var p = T.players[(i + 6) % 6]; if (p.acted && !p.folded) return (i + 6) % 6; } return 0; }
+  var myTurn = function () { return V.on && !V.busy && T.turn === 0; };
+  function sums() { return V.sum || (V.sum = R.analyse(T)); }
+  function preflop(chosen) {
+    var me = T.players[0], name = P.className(me.cards[0], me.cards[1]), ps = R.pos(T, 0), seat = R.POS[ps].toLowerCase(), up = R.canRaise(T, 0), g, c = R.CHART[ps];
+    if (!T.raises) { g = P.gradeOpen(name, c, chosen === 'raise'); if (ps === 1) g.why = name + (g.best === 'raise' ? ' is worth raising from the small blind when everyone has folded.' : ' is too weak to raise from the small blind. You’d act first for the rest of the hand.') + ' The trainer uses the cutoff chart here.'; }
+    else {
+      g = R.gradeFacing(name, ps, T.raises, up, chosen);
+      var who = T.players[T.aggressor].name, big = T.raises > 1;
+      g.why = g.best === 'fold' ? (big ? 'There have been ' + T.raises + ' raises, so ' + who + ' usually has a very strong hand. ' + name + ' isn’t good enough to continue.' : ps === 2 ? name + ' is too weak to defend, even though you’ve already paid $2.' : name + ' isn’t strong enough to call ' + who + '’s raise. Calling takes a better hand than raising first does, because you can’t win the pot right away.') :
+        g.best === 'call' ? (big ? name + ' is strong enough to see the flop after ' + T.raises + ' raises' + (up ? ', but not to raise again.' : '.') : ps === 2 ? name + ' is good enough to defend your big blind. You’ve already paid $2, so the price is lower.' : name + ' is good enough to call ' + who + '’s raise, but not to raise again.') :
+          name + ' is one of the best starting hands. Raise again to build the pot while you’re ahead.';
+    }
+    g.seatName = seat; g.coached = true; return g;
+  }
+  function bestPre() { var g = preflop('fold'); return g.ok ? 'fold' : g.best; }
+  function bestNow() {
+    if (!T.board.length) { var b = bestPre(); return R.choices(T).filter(function (x) { return x.a === b; })[0]; }
+    return sums().list.reduce(function (a, x) { return x.ev > a.ev ? x : a; });
+  }
+  async function liveAct(a) {
+    if (!myTurn()) return;
+    var g, me = V, x = R.choices(T).filter(function (o) { return o.a === a; })[0]; if (!x) return;
+    V.busy = true;
+    g = T.board.length ? R.gradePost(T, sums(), a) : preflop(a); g.coached = true;
+    record(g, V);
+    if (g.ok) kit.stamp(g.help ? '✓' : g.grade, DID[a]);
+    else { kit.buzz(60); await kit.sheet(paper(g, '<button class="btn main wide" data-a="close">Continue</button>')); }
+    if (me !== V) return;
+    V.busy = false; V.hint = false; V.level = 0;
+    R.act(T, a === 'half' || a === 'pot' ? 'raise' : a, x.amount); if (a !== 'fold' && a !== 'check') kit.sound('chip');
+    liveRender(); await run();
+  }
+  /* The coach gives a little more each time you ask: what to think about, the numbers, then the play. */
+  function askCoach() {
+    if (!myTurn()) return;
+    if (V.level >= 3) return coachSheet();
+    V.level++; V.hint = true; render();
+  }
+  function coachText() {
+    var me = T.players[0], owe = R.owes(T, me), lv = V.level, o, name, ps = R.pos(T, 0), best;
+    if (!lv) return '';
+    if (lv === 3) { best = bestNow(); return 'Best: <b>' + lower(label(best)) + '</b>. Tap for the reason.'; }
+    if (!T.board.length) {
+      name = P.className(me.cards[0], me.cards[1]);
+      if (lv === 1) return T.raises ? (T.raises > 1 ? 'Two or more raises mean real strength. Is ' + name + ' one of the very best hands?' : T.players[T.aggressor].name + ' raised. Would ' + name + ' be happy to see a flop for ' + cash(owe) + '?') : 'Nobody has raised. Is ' + name + ' strong enough from the ' + R.POS[ps].toLowerCase() + '?';
+      return T.raises > 1 ? 'Continue with tens or better, ace-king and suited ace-queen.' : T.raises ? (ps === 2 ? 'From the big blind, defend any pair, suited aces and most suited or connected high cards.' : 'Raise queens or better and ace-king. Call with pairs, suited high cards and ace-queen.') : 'The chart raises the top ' + Math.round(share(R.CHART[ps])) + '% of hands from here.';
+    }
+    o = sums(); var n = T.board.length < 5 ? P.outs(me.cards, T.board).length : 0, made = lower(P.describe(P.rank(me.cards.concat(T.board))));
+    if (lv === 1) return 'You have ' + made + (n && P.cat(P.rank(me.cards.concat(T.board))) < 4 ? ', with ' + plural(n, 'out') + ' to a straight or better' : '') + '. ' + (owe ? 'Is that enough for the price?' : 'Would worse hands call a bet?');
+    return 'You win about <b>' + pc(o.win) + '</b> against ' + (o.rivals === 2 ? 'both of them' : o.rivals > 2 ? 'all ' + o.rivals + ' of them' : 'their likely hands') + '.' + (owe ? ' Calling needs <b>' + pc(o.need) + '</b>.' : '');
+  }
+  function coachSheet() {
+    if (!myTurn()) return;
+    V.level = 3; V.hint = true;
+    var b = bestNow(), g = T.board.length ? R.gradePost(T, sums(), b.a) : preflop(b.a);
+    render();
+    kit.sheet('<h2>Coach: ' + lower(label(b)) + '</h2>' + (T.board.length ? why(g) + mixHtml(g.opt.mix, T.board.length === 5, g.who && g.toCall ? 'Hands ' + g.who + ' could have here' : g.rivals > 1 ? 'Hands the others could have, on average' : '') + bars(g) + '<p class="small dim">' + (T.board.length < 5 ? 'An estimate: it assumes no more betting after ' + STREET[T.board.length] + '.' : 'Worked out from thousands of simulated deals.') + '</p>' : '<p>' + (g.why || openWhy(g).replace(/<\/?p>/g, '')) + '</p>') +
+      '<p class="small dim">The coach helped, so this decision won’t count toward your grade.</p><button class="btn main wide" data-a="close">Close</button>');
+  }
+  var TYPE = { tight: 'Tight', station: 'Station', aggro: 'Aggressive' };
+  function renderLive() {
+    var low = innerHeight <= 660, me = T && T.players[0], turn = T && myTurn();
+    var h = bar('Your stack', T ? cash(me.stack) : '–', avgGrade(S.log.slice(-100)));
+    if (!T) {
+      $('screen').innerHTML = h + '<div class="page"><h1>Live table</h1><p>A six-player cash game. You sit down with ' + cash(R.BUY) + ' in play chips, and your stack carries over from hand to hand.</p><p><b>Ask the coach</b> whenever it’s your turn. The first tap gives a hint, the second the numbers, and the third the best play. Decisions it helps with aren’t graded.</p>' +
+        '<div class="seg">' + [['ask', 'Coach when I ask'], ['on', 'Coach always on']].map(function (x) { return '<button data-a="pSet" data-k="coach" data-v="' + x[0] + '" class="' + (S.coach === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div><button class="btn main wide" data-a="vSit">Sit down</button><p class="small dim">For practice before you play. It can’t follow a real game, and most poker sites ban help while you play.</p></div>';
+      return;
+    }
+    var fixed = 57 + 56 + 76 + (low ? 90 + 28 + 62 + 24 + 8 : 92 + 26 + 76 + 26 + 50), cw = Math.floor(Math.max(26, Math.min(66, (Math.min(innerWidth, 560) - 44) / 5, (innerHeight - fixed) / 2.85)));
+    var started = V.on || V.over, from = V.newFrom; V.newFrom = undefined;
+    h += '<div class="table pk lv" style="--cw:' + cw + 'px"><div class="foes">' + T.players.slice(1).map(function (p, i) {
+      i++; var won = V.over && T.win.indexOf(i) >= 0;
+      return '<div class="fo' + (started && p.folded ? ' out' : '') + (V.on && T.turn === i ? ' turn' : '') + (won ? ' won' : '') + '"><b>' + p.name + (started && T.btn === i ? ' <i class="db" aria-label="has the button">D</i>' : '') + '</b><small>' + TYPE[p.style] + '</small><div class="bc">' + (started && !p.folded ? cards(p.cards, !(V.over && T.shown)) : '') + '</div><span class="num">' + cash(p.stack) + '</span><em>' + (won ? 'Wins' : started ? p.last.replace(' blind', '') : '') + '</em></div>';
+    }).join('') + '</div>';
+    h += '<div><div class="cards">' + (started ? cards(T.board, false, from) : '') + slots(5 - (started ? T.board.length : 0)) + '</div><div class="pot num" style="margin-top:6px">' + (started ? kit.stack(R.pot(T), 4) + 'Pot ' + cash(R.pot(T)) : '') + '</div></div>';
+    var say = turn && V.level ? '<button class="say" data-a="' + (V.level === 3 ? 'vWhy' : 'vCoach') + '">' + coachText() + '</button>' : '', owe = turn ? R.owes(T, me) : 0, msg;
+    if (V.over) msg = liveResult();
+    else if (turn) msg = say || (!T.board.length && !T.raises ? 'Raise or fold?' : owe ? cash(owe) + ' to call' : 'Your turn: check or bet') + '<span class="small dim">' + (T.aggressor > 0 ? T.players[T.aggressor].name + ' ' + (T.cur && T.raises === 1 && T.board.length ? 'bet' : 'raised') + ' to ' + cash(T.cur) + '.' : T.board.length ? 'Nobody has bet.' : 'Everyone has folded to you.') + ' Tap Coach if you’re stuck.</span>';
+    else msg = V.on ? (me.folded ? 'You folded' : '<span class="small dim">' + (T.turn > 0 ? T.players[T.turn].name + ' is thinking' : 'Dealing') + '</span>') : me.stack ? 'Welcome back<span class="small dim">Your table is waiting.</span>' : 'You’re out of chips<span class="small dim">Buy in again to keep playing.</span>';
+    h += '<div class="mid' + (V.over && me.net > 0 ? ' won' : '') + '" aria-live="polite">' + msg + '</div>';
+    h += '<div class="seat' + (started && me.folded ? ' gone' : '') + '"><div class="cards">' + (started ? cards(me.cards, false, V.deal ? 0 : undefined) : slots(2)) + '</div><div class="tot num" style="margin-top:2px">' + (started ? R.POS[R.pos(T, 0)] + (T.board.length && !me.folded ? ', <b style="font-size:15px">' + lower(P.describe(P.rank(me.cards.concat(T.board)))) + '</b>' : '') : '') + '</div>' +
+      (V.on ? '<button class="cbtn lc' + (V.level ? ' on' : '') + '" data-a="vCoach"' + (turn ? '' : ' disabled') + '>' + kit.ICON.coach + '<span>Coach</span></button>' : '') + '</div></div><div class="acts" style="min-height:0">';
+    V.deal = false;
+    if (V.on) {
+      var best = turn && V.level === 3 ? bestNow().a : '', list = T.turn === 0 && !me.folded ? R.choices(T) : [];
+      if (list.length && !T.board.length && !T.raises) list = list.filter(function (x) { return x.a !== 'call'; }); // raise or fold when first in
+      h += '<div class="g">' + (list.length ? list.map(function (x) { return '<button class="btn' + (x.a === best ? ' main' : '') + '" data-a="vAct" data-v="' + x.a + '">' + label(x) + '</button>'; }).join('') : '<button class="btn" disabled>' + (me.folded ? 'Finishing the hand' : me.stack ? 'Waiting' : 'You’re all in') + '</button>') + '</div>';
+    } else if (me.stack < 1) h += '<div class="g"><button class="btn" data-a="vLeave">Leave</button><button class="btn main" data-a="vTop">Buy in for ' + cash(R.BUY) + '</button></div>';
+    else h += '<div class="g">' + (V.log.length ? '<button class="btn" data-a="vReview">Review</button>' : '<button class="btn" data-a="vLeave">Leave</button>') + (me.stack < 100 ? '<button class="btn" data-a="vTop">Top up</button>' : '') + '<button class="btn main" data-a="vDeal">' + (started ? 'Next hand' : 'Deal') + '</button></div>';
+    $('screen').innerHTML = h + '</div>';
+  }
+  function liveResult() {
+    var me = T.players[0], names = T.win.map(function (i) { return T.players[i].name; }), top = T.win[0], w = T.players[top];
+    var head = me.net > 0 ? 'You win ' + cash(me.net) : me.net < 0 ? 'You lose ' + cash(-me.net) : me.folded ? 'You folded' : 'You break even';
+    var line = T.shown ? (names.length > 1 ? names.join(' and ') + ' win' : top ? w.name + ' wins' : 'You win') + ' with ' + lower(P.describe(P.rank(w.cards.concat(T.board)))) : (top ? w.name + ' wins' : 'You win') + ' without a showdown';
+    return head + '<span class="small dim">' + line + '.</span>';
+  }
   /* ---------- drills ---------- */
   var DRILLS = {
     win: ['Who wins?', 'Read the board and name the winner.', 10], open: ['Starting hands', 'Raise or fold, from any seat.', 20],
@@ -356,7 +494,7 @@
     var row = function (k) { var l = S.log.filter(function (x) { return x.k === k; }), g = avgGrade(l); return '<tr><td>' + k + '</td><td class="num">' + (l.length ? Math.round(l.filter(function (x) { return x.s === 100; }).length / l.length * 100) + '% right' : 'No hands yet') + '</td><td class="g' + g.charAt(0) + '">' + g + '</td></tr>'; };
     var leaks = Object.keys(S.leaks).sort(function (a, b) { return S.leaks[b].cost - S.leaks[a].cost || S.leaks[b].n - S.leaks[a].n; });
     $('screen').innerHTML = '<div class="page"><div class="row"><h1>Report card</h1><button class="icon" data-a="pSettings" aria-label="Settings">' + kit.ICON.gear + '</button></div><div class="report"><div class="row"><div><h2>Your decisions</h2><p class="dim num">' + plural(S.n, 'decision') + (S.n ? ', ' + Math.round(S.right / S.n * 100) + '% right' : '') + (S.helped ? '<br>' + S.helped + ' with the odds shown' : '') + '</p></div>' + kit.mark(avgGrade(S.log)) + '</div><table>' + ['Starting hands', 'Checked to you', 'Facing a bet'].map(row).join('') + '</table></div>' +
-      '<div><h2>Results</h2><p style="margin-top:6px">Over ' + plural(S.hands, 'hand') + ' you’re ' + (S.net < 0 ? 'down' : 'up') + ' <b class="num">' + cash(Math.abs(S.net)) + '</b> in play money. Luck moves this a lot, so trust your grade first.</p></div>' +
+      '<div><h2>Results</h2><p style="margin-top:6px">Over ' + plural(S.hands, 'hand') + ' you’re ' + (S.net < 0 ? 'down' : 'up') + ' <b class="num">' + cash(Math.abs(S.net)) + '</b> in play money. Luck moves this a lot, so trust your grade first.</p>' + (S.liveHands ? '<p style="margin-top:6px">At the live table: <b class="num">' + (S.liveNet < 0 ? '' : '+') + cash(S.liveNet) + '</b> over ' + plural(S.liveHands, 'hand') + '.</p>' : '') + '</div>' +
       '<div><h2>Your leaks</h2>' + (leaks.length ? leaks.map(function (k) { var l = S.leaks[k]; return '<div class="log" style="border-color:var(--line)"><span>' + P.LEAKS[k] + '</span><span class="dim small num" style="flex:none">' + plural(l.n, 'time') + (l.cost >= 1 ? ', ' + cash(l.cost) : '') + '</span></div>'; }).join('') : '<p class="dim" style="margin-top:6px">None yet. Mistakes at the table are sorted here by what they cost.</p>') + '</div>' +
       '<div><h2>Drills</h2>' + Object.keys(DRILLS).map(function (k) { var r = S.drills[k]; return '<button class="log" style="border-color:var(--line)" data-a="pDrill" data-v="' + k + '"><span>' + DRILLS[k][0] + '</span><span class="dim small num" style="flex:none">' + (r ? 'Last ' + pc(r.last) + ', best ' + pc(r.best) : 'Not tried') + '</span></button>'; }).join('') + '</div></div>';
   }
@@ -364,32 +502,33 @@
   /* ---------- settings and help ---------- */
   function settingsHtml() {
     var seg = function (k, now, list) { return '<div class="seg" style="flex-wrap:wrap">' + list.map(function (x) { return '<button data-a="pSet" data-k="' + k + '" data-v="' + x[0] + '" class="' + (String(now) === x[0] ? 'on' : '') + '">' + x[1] + '</button>'; }).join('') + '</div>'; };
-    return '<h2>Settings</h2><div><p class="small dim" style="margin-bottom:6px">Opponent, from the next hand</p>' + seg('foe', S.foe, [['mix', 'Mixed'], ['tight', 'Tight'], ['station', 'Station'], ['aggro', 'Aggressive']]) + '</div><div><p class="small dim" style="margin-bottom:6px">Sound</p>' + seg('sound', S.sound, [['true', 'On'], ['false', 'Off']]) + '</div>' +
+    return '<h2>Settings</h2><div><p class="small dim" style="margin-bottom:6px">Opponent in Play, from the next hand</p>' + seg('foe', S.foe, [['mix', 'Mixed'], ['tight', 'Tight'], ['station', 'Station'], ['aggro', 'Aggressive']]) + '</div><div><p class="small dim" style="margin-bottom:6px">Coach at the live table</p>' + seg('coach', S.coach, [['ask', 'When I ask'], ['on', 'Always on']]) + '</div><div><p class="small dim" style="margin-bottom:6px">Sound</p>' + seg('sound', S.sound, [['true', 'On'], ['false', 'Off']]) + '</div>' +
       '<button class="btn wide" data-a="pHelp">How it works</button><button class="btn wide" data-a="pReset">Reset all progress</button><button class="btn main wide" data-a="close">Done</button>';
   }
   function helpHtml(first) {
-    return '<h2>' + (first ? 'Welcome to the poker trainer' : 'How it works') + '</h2><p>Play hands against one opponent. After each decision you see how often you win, the price you’re getting and what your choice costs on average.</p><ul class="lst"><li>Opponents have fixed styles, so their likely hands can be worked out. Real players are less predictable.</li><li>They act first and never re-raise. You choose from two bet sizes or one raise.</li><li>River numbers are exact against these opponents. Flop and turn numbers assume no more betting, so near-ties count as right.</li><li>You get more playable hands, and more callers, than at a real table. Don’t expect these results there.</li></ul>' +
+    return '<h2>' + (first ? 'Welcome to the poker trainer' : 'How it works') + '</h2><p>Play hands against one opponent. After each decision you see how often you win, the price you’re getting and what your choice costs on average.</p><ul class="lst"><li>Opponents have fixed styles, so their likely hands can be worked out. Real players are less predictable.</li><li>They act first and never re-raise. You choose from two bet sizes or one raise.</li><li>River numbers are exact against these opponents. Flop and turn numbers assume no more betting, so near-ties count as right.</li><li>Play gives you more playable hands, and more callers, than a real table. Don’t expect these results there.</li><li>Live deals real random hands at a six-player table, with a coach you can ask. Its numbers come from thousands of simulated deals, so they can be a point or so off.</li></ul>' +
       (first ? '<p>New to poker? Start with the lessons in Learn.</p>' : '<p>Mistakes are graded by their cost as a share of the pot: B under 7%, C under 15%, D under 30%, F above that.</p>') + '<button class="btn main wide" data-a="close">' + (first ? 'Start' : 'Close') + '</button>';
   }
 
   /* ---------- navigation ---------- */
-  var tab = 'play', TABS = [['play', 'Play', 'play'], ['learn', 'Learn', 'learn'], ['hands', 'Hands', 'chart'], ['report', 'Report', 'report']];
+  var tab = 'play', TABS = [['play', 'Play', 'play'], ['live', 'Live', 'live'], ['learn', 'Learn', 'learn'], ['hands', 'Hands', 'chart'], ['report', 'Report', 'report']];
   function render() {
-    ({ play: renderTable, learn: renderLearn, hands: renderHands, report: renderReport })[tab]();
+    ({ play: renderTable, live: renderLive, learn: renderLearn, hands: renderHands, report: renderReport })[tab]();
     $('nav').innerHTML = TABS.map(function (t) { return '<button data-a="pTab" data-v="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '"' + (tab === t[0] ? ' aria-current="page"' : '') + '>' + kit.ICON[t[2]] + t[1] + '</button>'; }).join('');
   }
   function go(t) { if (t !== 'learn' || tab === 'learn') { D = null; L = null; } tab = t; render(); $('screen').scrollTop = 0; }
   function welcome() { if (!S.intro) { S.intro = true; save(); kit.sheet(helpHtml(true)); } }
-  window.__poker = { get S() { return S; }, get G() { return G; }, get D() { return D; }, get tab() { return tab; }, LESSONS: LESSONS, question: question, next: function (cards, seat, foe) { deck = { cards: P.parse(cards), seat: seat, foe: foe }; } };
+  window.__poker = { get S() { return S; }, get G() { return G; }, get D() { return D; }, get tab() { return tab; }, get T() { return T; }, get V() { return V; }, pace: function (ms) { PACE = ms; }, nextLive: function (d, btn, styles) { liveDeck = { cards: d, btn: btn, styles: styles }; }, LESSONS: LESSONS, question: question, next: function (cards, seat, foe) { deck = { cards: P.parse(cards), seat: seat, foe: foe }; } };
   var DO = {
     close: function () { kit.closeSheet(); },
     pTab: go, pAct: act, pOdds: odds, pReview: review, pPick: pick, pNext: nextQ, pPage: page, pHand: handSheet,
     pDeal: function (v, el) { if (G.phase === 'over' && Date.now() - G.endedAt < 500) return; if (G.phase === 'idle' || G.phase === 'over') deal(); }, // a late tap must not skip the result
     pLog: function (v) { kit.sheet(paper(shownLog[+v], '<button class="btn main wide" data-a="close">Close</button>')); },
     pDrill: startDrill, pQuit: function () { D = L = null; render(); $('screen').scrollTop = 0; }, pLesson: function (v) { D = null; L = { i: +v, p: 0 }; render(); $('screen').scrollTop = 0; },
+    vSit: sit, vDeal: function () { if (V.over && Date.now() - V.endedAt < 500) return; if (T && !V.on) liveHand(); }, vAct: liveAct, vCoach: askCoach, vWhy: coachSheet, vTop: topUp, vLeave: leaveTable, vReview: function () { kit.sheet('<h2>This hand</h2>' + logHtml(V.log)); },
     pSeat: function (v) { seatView = +v; render(); }, pSettings: function () { kit.sheet(settingsHtml()); }, pHelp: function () { kit.sheet(helpHtml()); },
-    pSet: function (v, el) { if (el.getAttribute('data-k') === 'sound') { S.sound = v === 'true'; save(); kit.sound('right'); } else { S.foe = v; save(); } $('sheet').innerHTML = settingsHtml(); },
-    pReset: function (v, el) { if (el.dataset.sure) { S = fresh(); S.intro = true; save(); G = { phase: 'idle', log: [] }; D = L = null; kit.closeSheet(); render(); } else { el.dataset.sure = 1; el.textContent = 'Tap again to erase everything'; el.style.color = 'var(--pen)'; } }
+    pSet: function (v, el) { if (el.getAttribute('data-k') === 'sound') { S.sound = v === 'true'; save(); kit.sound('right'); } else { S[el.getAttribute('data-k')] = v; save(); if (tab === 'live') render(); } $('sheet').innerHTML = settingsHtml(); },
+    pReset: function (v, el) { if (el.dataset.sure) { S = fresh(); S.intro = true; save(); G = { phase: 'idle', log: [] }; T = null; V = { on: false, log: [] }; D = L = null; kit.closeSheet(); render(); } else { el.dataset.sure = 1; el.textContent = 'Tap again to erase everything'; el.style.color = 'var(--pen)'; } }
   };
   document.addEventListener('click', function (e) {
     var b = e.target.closest('[data-a]');

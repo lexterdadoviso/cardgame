@@ -38,6 +38,7 @@ A separate offline app that teaches Texas Hold'em and grades every decision. The
 
 - **Play**: Texas Hold'em against one opponent of three styles (tight, calling station, aggressive). Each decision is graded, with your chance of winning, the price you're getting and what each choice is worth. Tap Odds to see the numbers first; those decisions aren't graded.
 - **Learn**: four drills (who wins, starting hands, odds and outs, call or fold) and eight short lessons.
+- **Live**: a six-player cash game with real blinds, moving seats, side pots and a stack that carries over. On your turn, tap Coach for a hint, then the numbers, then the best play, or keep it always on. Decisions it helps with aren't graded.
 - **Hands**: a starter chart of what to raise from each seat.
 - **Report**: grades, drill scores and your costliest leaks.
 
@@ -46,6 +47,8 @@ Chips are pretend, and the app has no internet permission. It is for practice be
 ## How poker grading works
 
 `poker-engine.js` counts every way the board can finish against every hand the opponent could hold. Opponents follow fixed styles, so those hands are known exactly. River values are exact against them. Flop and turn values assume no more betting, so choices within 4% of the pot count as right (1.5% on the river). Opponents never re-raise, and the starting hand chart is a simple guide, not a solver's output.
+
+At the live table, `poker-live.js` deals the rest of the hand 5,000 times, drawing each opponent's cards from what they could still hold, so its numbers can be a point or so off. Before the flop it follows a chart. Raises are capped at three a round.
 
 | Grade | Average cost as a share of the pot |
 |---|---|
@@ -64,8 +67,8 @@ Needs JDK 17+, Gradle 8.13+ and Android SDK 35 (`ANDROID_HOME` set).
 ```
 gradle :app:assembleRelease      # Blackjack Master: app/build/outputs/apk/release/app-release.apk
 gradle :poker:assembleRelease    # Poker Trainer: poker/build/outputs/apk/release/poker-release.apk
-node --test test/engine.test.js test/poker.test.js
-node --test test/ui.test.js test/poker-ui.test.js      # needs Playwright
+node --test test/engine.test.js test/poker.test.js test/poker-live.test.js
+node --test test/ui.test.js test/poker-ui.test.js test/poker-live-ui.test.js      # needs Playwright
 ```
 
 Each game is plain HTML, CSS and JavaScript in its own `src/main/assets`, shown by a small WebView activity. The two apps share no code at run time and install side by side. `app/sideload.keystore` is a public signing key so that new builds install over old ones. Use a private key before publishing to a store.
