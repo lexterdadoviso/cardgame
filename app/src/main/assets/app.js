@@ -10,7 +10,7 @@
   /* ---------- saved progress ---------- */
   function fresh() {
     return { bank: START, bet: 25, set: { h17: true, surrender: true, das: true, decks: 6, bj: 1.5, peek: true, dbl: 'any', cont: false, online: false, coach: 'help', count: false, bots: 0, unit: 25, sound: true }, cells: {}, log: [],
-      hands: 0, decisions: 0, right: 0, lost: 0, wagered: 0, fullDeck: false, tcBest: 0, exam: null, lessons: {}, days: {}, intro: false, liveSeen: false,
+      hands: 0, decisions: 0, right: 0, lost: 0, wagered: 0, fullDeck: false, tcBest: 0, exam: null, lessons: {}, days: {}, intro: false, liveSeen: 0, live: null,
       helped: 0, habits: {}, sess: { h: 0, log: [] }, check: null, ready: null, other: null };
   }
   var S = fresh();
@@ -897,65 +897,154 @@
     $('screen').innerHTML = h;
   }
 
-  /* ---------- live: enter a hand card by card and see the best play ---------- */
-  function blankLive() { return { up: null, hands: [[]], i: 0 }; }
-  var V = blankLive(), past = [];
-  function keep() { past.push(JSON.stringify(V)); if (past.length > 60) past.shift(); }
+  /* ---------- live: enter cards by hand; every card is remembered until the shoe is restarted ---------- */
+  var BETS = [1, 2, 3, 5, 10, 15, 20, 25, 50, 75, 100, 150, 200, 250, 500, 1000];
+  function newHand(v) { v.up = null; v.d = []; v.hands = [{ c: [], b: 1 }]; v.i = 0; v.res = v.ins = null; v.aces = v.skip = false; return v; }
+  function blankLive() { var seen = []; for (var i = 0; i < 13; i++) seen.push(0); return newHand({ decks: S.set.decks, seen: seen, others: 0, oth: false }); }
+  if (!S.live) S.live = { bet: 10, carry: true, rec: [], v: null };
+  var V = S.live.v || blankLive(), past = [], edgeMemo = {};
+  function keep() { past.push(JSON.stringify([V, S.live.rec.length])); if (past.length > 80) past.shift(); }
+  function saveLive() { S.live.v = V; save(); }
+  function unseen() { var l = [0]; for (var v = 1; v <= 10; v++) l[v] = 0; V.seen.forEach(function (n, i) { l[Math.min(10, i + 1)] += 4 * V.decks - n; }); return l; }
+  function leftN() { return V.decks * 52 - V.seen.reduce(function (a, b) { return a + b; }, 0); }
+  function liveRC() { return V.seen.reduce(function (a, n, i) { return a + n * E.hilo(Math.min(10, i + 1)); }, 0); }
+  function liveTC() { return Math.floor(liveRC() / Math.max(0.5, leftN() / 52)); }
+  /* House edge on the next hand, lined up with the full-shoe figure shown in Settings. */
+  function liveEdge() {
+    var k = sig() + V.seen.join(); if (edgeMemo.k === k) return edgeMemo.v;
+    var full = [0]; for (var v = 1; v <= 10; v++) full[v] = (v === 10 ? 16 : 4) * V.decks;
+    edgeMemo = { k: k, v: E.shoeEdge(model.rules, unseen()) - E.shoeEdge(model.rules, full) + model.edge };
+    return edgeMemo.v;
+  }
+  function isNat(h) { return V.hands.length === 1 && h.c.length === 2 && E.total(vals(h.c)).t === 21; }
+  function handOver(h) { var t = E.total(vals(h.c)).t; return !!h.done || t >= 21 || (V.aces && V.hands.length > 1 && h.c.length === 2) || (h.dbl && h.c.length === 3); }
+  /* Everything the screen needs: what to ask for next, or the best play. */
   function liveState() {
-    var c = V.hands[V.i], t = E.total(vals(c)), split = V.hands.length > 1, s = { c: c, t: t.t, al: null };
-    if (!V.up) s.ask = 'Tap the dealer’s card';
-    else if (c.length < 2) s.ask = split ? 'Tap the card dealt to this hand' : c.length ? 'Tap your second card' : 'Tap your first card';
-    else if (t.t > 21) s.end = 'Bust';
-    else if (t.t === 21) s.end = c.length === 2 && !split ? 'Blackjack' : '21: stand';
-    else if (split && c[0].v === 1 && V.aces) s.end = 'Split aces get one card';
-    else {
+    var s = { al: null }, split = V.hands.length > 1, h = V.hands[V.i];
+    if (V.res) { s.over = true; return s; }
+    if (!V.up) { s.ask = 'Tap the dealer’s card'; return s; }
+    if (h) {
+      s.h = h; s.c = h.c;
+      if (h.c.length < 2) { s.ask = split ? 'Tap the card dealt to this hand' : h.c.length ? 'Tap your second card' : 'Tap your first card'; return s; }
+      if (h.dbl) { s.ask = 'Tap the card you got'; return s; }
+      s.first = !split && h.c.length === 2;
       s.al = ['H', 'S'];
-      if (c.length === 2) {
-        if ((S.set.das || !split) && canDbl(vals(c))) s.al.push('D');
-        if (c[0].v === c[1].v && V.hands.length < 4) s.al.push('P');
+      if (h.c.length === 2) {
+        if ((S.set.das || !split) && canDbl(vals(h.c))) s.al.push('D');
+        if (h.c[0].v === h.c[1].v && V.hands.length < 4) s.al.push('P');
         if (S.set.surrender && !split) s.al.push('R');
       }
-      s.key = E.cellKey(vals(c), V.up.v, s.al.indexOf('P') >= 0);
-      s.best = E.bestOf(model.table[s.key], s.al);
-      if ('DPR'.indexOf(s.best) >= 0) s.alt = E.bestOf(model.table[s.key], s.al.filter(function (a) { return a !== s.best; }));
+      var x = E.shoePlay(model, unseen(), vals(h.c), V.up.v, s.al);
+      for (var k in x) s[k] = x[k];
+      if ('DPR'.indexOf(s.best) >= 0) s.alt = E.bestOf(s.ev, s.al.filter(function (a) { return a !== s.best; }));
+      return s;
     }
-    s.full = !!s.end;
+    s.dealer = true;
+    var d = E.total(vals(V.d)), nat = isNat(V.hands[0]), alive = !nat && V.hands.some(function (q) { return !q.gaveUp && E.total(vals(q.c)).t <= 21; });
+    s.canSkip = !alive && !(nat && (V.up.v === 1 || V.up.v === 10)) && V.ins !== 'I';
+    if (V.d.length < 2) s.ask = S.set.peek ? 'Tap the dealer’s hidden card' : 'Tap the dealer’s next card';
+    else if (alive && (d.t < 17 || (d.t === 17 && d.soft && S.set.h17))) s.ask = 'Dealer has ' + (d.soft ? 'soft ' : '') + d.t + '. Tap the next card';
+    else s.ready = true;
     return s;
   }
+  function settle() {
+    while (V.i < V.hands.length && V.hands[V.i].c.length > 1 && handOver(V.hands[V.i])) V.i++;
+    if (V.i < V.hands.length) return;
+    if (!V.skip && !liveState().ready) return;
+    var d = E.total(vals(V.d)).t, dBJ = V.d.length === 2 && d === 21, net = 0, bet = S.live.bet;
+    V.hands.forEach(function (h) {
+      var t = E.total(vals(h.c)).t, b = h.dbl ? 2 : 1;
+      h.net = h.gaveUp ? -0.5 : isNat(h) ? (dBJ ? 0 : S.set.bj) : t > 21 || dBJ ? -b : d > 21 || t > d ? b : t === d ? 0 : -b;
+      h.res = h.gaveUp ? 'Surrendered' : t > 21 ? 'Bust' : h.net > 0 ? (isNat(h) ? 'Blackjack' : 'Won') : h.net < 0 ? 'Lost' : 'Push'; net += h.net;
+    });
+    if (V.ins === 'I') net += dBJ ? 1 : -0.5;
+    V.res = { net: net * bet, bj: dBJ };
+    S.live.rec.push({ t: Date.now(), n: net * bet, b: bet, y: V.hands.map(function (h) { return E.total(vals(h.c)).t; }).join(' and '), d: V.skip ? 0 : d });
+    if (S.live.rec.length > 1000) S.live.rec.shift();
+  }
+  function see(i) { V.seen[i]++; }
+  function nextHand() { if (!S.live.carry) { var b = blankLive(); V = b; } else newHand(V); }
   function liveCard(i) {
-    var s = liveState(); if (s.full) return;
-    keep(); var c = mk(i, rnd(4)); sound('card');
-    if (!V.up) V.up = c; else V.hands[V.i].push(c);
-    render();
+    if (V.seen[i] >= 4 * V.decks) return;
+    keep(); sound('card');
+    if (V.oth) { V.others++; see(i); saveLive(); render(); return; }
+    if (V.res) nextHand();
+    var c = mk(i, rnd(4)), s = liveState(); see(i);
+    if (!V.up) { V.up = c; V.d = [c]; }
+    else if (s.dealer) V.d.push(c);
+    else s.h.c.push(c);
+    settle(); saveLive(); render();
   }
-  function liveSplit() {
-    var s = liveState(); if (!s.al || s.al.indexOf('P') < 0) return;
-    keep(); V.aces = s.c[0].v === 1;
-    V.hands.splice(V.i, 1, [s.c[0]], [s.c[1]]); render();
+  /* What you did at the table. Hits are entered by tapping the card you got. */
+  function liveAct(a) {
+    var s = liveState(); if (!s.al || s.al.indexOf(a) < 0) return;
+    keep();
+    if (a === 'S') s.h.done = true;
+    if (a === 'R') s.h.done = s.h.gaveUp = true;
+    if (a === 'D') s.h.dbl = true;
+    if (a === 'P') { V.aces = s.c[0].v === 1; V.hands.splice(V.i, 1, { c: [s.c[0]] }, { c: [s.c[1]] }); }
+    settle(); saveLive(); render();
   }
+  function canDealerBJ(s) { return s.first && S.set.peek && (V.up.v === 1 || V.up.v === 10); }
+  /* The dealer turned over blackjack before you played. A ten could be 10, J, Q or K: use whichever has most left. */
+  function liveBJ() {
+    var s = liveState(); if (!canDealerBJ(s)) return;
+    var i = 0; if (V.up.v === 1) { i = 9; for (var j = 10; j < 13; j++) if (V.seen[j] < V.seen[i]) i = j; }
+    if (V.seen[i] >= 4 * V.decks) return;
+    keep(); see(i); V.d.push(mk(i, rnd(4))); V.hands[0].done = true; settle(); saveLive(); render();
+  }
+  function insLive() { var l = unseen(), n = leftN(); return l[10] / n > 1 / 3; }
   function liveWhy() {
     var s = liveState(); if (!s.best) return;
-    sheet('<h2>Best move: ' + E.NAMES[s.best].toLowerCase() + '</h2><p class="dim">' + E.describe(s.key) + '</p><p>' + E.explain(model, s.key, s.best, s.al) + '</p>' + evBars({ ev: model.table[s.key], allowed: s.al, best: s.best }) + '<button class="btn main wide" data-a="close">Close</button>');
+    var n = V.decks * 52 - leftN(), tens = Math.round(s.model.p[10] * 100), plain = s.best === s.base;
+    sheet('<h2>Best move: ' + E.NAMES[s.best].toLowerCase() + '</h2><p class="dim">' + E.describe(s.key) + '</p>' +
+      (plain ? '' : '<p class="note"><b>The cards seen change this one.</b> The chart says ' + E.NAMES[s.base].toLowerCase() + ', but ' + tens + '% of the cards left are tens (31% is normal), and that makes ' + E.NAMES[s.best].toLowerCase() + ' better.</p>') +
+      '<p>' + E.explain(s.model, s.key, s.best, s.al) + '</p>' + evBars({ ev: s.ev, allowed: s.al, best: s.best }) + '<p class="small dim">Worked out from the ' + leftN() + ' cards not seen yet (' + n + ' seen).</p><button class="btn main wide" data-a="close">Close</button>');
+  }
+  function tally() {
+    var r = S.live.rec, n = function (f) { return r.filter(f).length; };
+    return { w: n(function (x) { return x.n > 0; }), l: n(function (x) { return x.n < 0; }), p: n(function (x) { return !x.n; }), net: r.reduce(function (a, x) { return a + x.n; }, 0) };
+  }
+  function plus(x) { return (x > 0 ? '+' : '') + money(x); }
+  function liveRecord() {
+    var t = tally(), r = S.live.rec, edge = leftN() > 25 ? liveEdge() : null, day = function (x) { var d = new Date(x), h = d.getHours(); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + (h % 12 || 12) + ':' + ('0' + d.getMinutes()).slice(-2) + (h < 12 ? ' am' : ' pm'); };
+    sheet('<div class="row"><h2>Win and loss record</h2><b class="num tnet ' + (t.net < 0 ? 'neg' : '') + '">' + plus(t.net) + '</b></div><div class="row tl3"><div><b>' + t.w + '</b><span>Won</span></div><div><b>' + t.l + '</b><span>Lost</span></div><div><b>' + t.p + '</b><span>Tied</span></div></div>' +
+      (r.length ? '<div class="recs">' + r.slice(-30).reverse().map(function (x) { return '<div class="row small"><span class="dim">' + day(x.t) + '</span><span>' + x.y + (x.d ? ' vs ' + x.d : '') + '</span><b class="num' + (x.n < 0 ? ' neg' : '') + '">' + plus(x.n) + '</b></div>'; }).join('') + '</div>' + (r.length > 30 ? '<p class="small dim">Showing the last 30 of ' + r.length + ' hands.</p>' : '') : '<p class="dim">Finish a hand and it’s recorded here.</p>') +
+      '<h2>This shoe</h2><p>' + (V.decks * 52 - leftN()) + ' cards seen, ' + leftN() + ' left' + (V.others ? ', including ' + V.others + ' from other players' : '') + '.' + (edge === null ? '' : ' On the next hand, ' + (edge < 0 ? 'you’re ahead by about ' : 'the house is ahead by about ') + money(Math.abs(Math.round(edge * 1000) / 10)) + ' per $100 bet.') + '</p>' +
+      '<div><p style="margin-bottom:6px">Remember cards from past hands</p><div class="seg"><button data-a="lcarry" data-v="1" class="' + (S.live.carry ? 'on' : '') + '">Until I restart</button><button data-a="lcarry" data-v="0" class="' + (S.live.carry ? '' : 'on') + '">This hand only</button></div></div><p class="small dim">Choose “This hand only” if your casino shuffles after every hand. Old cards would only mislead you there.</p>' +
+      '<button class="btn wide" data-a="lshoe">Restart the shoe</button>' + (r.length ? '<button class="btn wide" data-a="lclear">Clear the record</button>' : '') + '<button class="btn main wide" data-a="close">Done</button>');
   }
   function renderLive() {
-    var s = liveState(), multi = V.hands.length > 1, low = innerHeight <= 660, cw = cardWidth(low ? 64 : 84), wide = Math.min(innerWidth, 560) - 16;
-    var size = Math.max.apply(null, V.hands.map(function (c) { return c.length; }));
+    if (V.decks !== S.set.decks) { V = blankLive(); past = []; saveLive(); }
+    var s = liveState(), multi = V.hands.length > 1, low = innerHeight <= 660, cw = cardWidth(low ? 64 : 84), wide = Math.min(innerWidth, 560) - 16, over = s.over, t = tally(), n = leftN();
+    var size = Math.max.apply(null, V.hands.map(function (h) { return h.c.length; }));
     var w = Math.floor(Math.min(cw * (multi ? 0.84 : 1), (wide / V.hands.length - 26) / (1 + (Math.max(2, size) - 1) * 0.48)));
+    var dn = Math.max(1, V.d.length), dw = Math.floor(Math.min(cw, dn < 4 ? (wide - 130) / dn - 6 : (wide - 130) / (1 + (dn - 1) * 0.48)));
     var slot = function (on) { return '<div class="slot' + (on ? ' ask' : '') + '"></div>'; };
-    var h = '<div class="bar"><div><span>' + (S.set.online ? 'Online table' : 'Practice table') + '</span><b style="font-size:15px">' + (S.set.decks === 1 ? '1 deck' : S.set.decks + ' decks') + ', ' + (S.set.h17 ? 'hits' : 'stands on') + ' soft 17</b></div><button class="btn small" style="min-height:44px;padding:0 12px" data-a="settings" data-v="table">Rules</button></div>' +
-      '<div class="table live" style="--cw:' + cw + 'px"><div class="seat"><div class="tot">Dealer shows</div><div class="cards few">' + (V.up ? cardHtml(V.up) : slot(true)) + '</div></div><div class="mid" aria-live="polite">';
-    if (s.best) h += '<button class="rec a' + s.best + '" data-a="lwhy"><span>Best move</span><b>' + E.NAMES[s.best] + '</b><u>Why?</u></button><span class="small dim">' +
-      (s.alt ? 'If you can’t, ' + E.NAMES[s.alt].toLowerCase() + '.' : s.best === 'H' ? 'Then tap the card you get.' : 'You’re done with this hand.') + (V.up.v === 1 && s.c.length === 2 && !multi ? ' Say no to insurance.' : '') + '</span>';
-    else h += s.ask || s.end;
-    h += '</div><div class="hands' + (multi ? ' multi' : '') + '" style="' + (multi ? 'gap:4px;' : '') + '--cw:' + w + 'px">' + V.hands.map(function (c, i) {
-      var few = !multi && c.length < 4, blanks = '';
-      for (var n = c.length; n < (multi ? 1 : 2); n++) blanks += slot(V.up && n === c.length);
-      return '<div class="hand seat' + (multi && i === V.i ? ' active' : '') + '"><div class="cards' + (few ? ' few' : '') + '">' + c.map(function (x) { return cardHtml(x); }).join('') + blanks + '</div><div class="tot" style="margin-top:6px">' + (c.length ? totText(c) : 'Your cards') + '</div></div>';
-    }).join('') + '</div></div><div class="acts" style="min-height:0"><div class="keys">' + RANKS.map(function (x, i) { return '<button data-a="card" data-v="' + i + '"' + (s.full ? ' disabled' : '') + '>' + x + '</button>'; }).join('') +
-      '<button class="undo" data-a="lundo" aria-label="Undo"' + (past.length ? '' : ' disabled') + '>' + svg('<path d="M9 7L4 12l5 5"/><path d="M4 12h10a5 5 0 0 1 0 10" transform="translate(0 -3)"/>') + '</button></div><div class="g">' +
-      (s.al && s.al.indexOf('P') >= 0 ? '<button class="btn" data-a="lsplit">I split</button>' : '') + (V.i + 1 < V.hands.length ? '<button class="btn" data-a="lnext"' + (s.c.length < 2 ? ' disabled' : '') + '>Next hand</button>' : '') +
-      '<button class="btn main" data-a="lnew">New hand</button></div></div>';
-    $('screen').innerHTML = h;
+    var h = '<div class="bar"><div><span>' + (innerWidth < 350 ? 'Running' : 'Running count') + '</span><b class="num">' + signed(liveRC()) + '</b></div><div><span>True count</span><b class="num">' + signed(liveTC()) + '</b></div><div><span>Decks left</span><b class="num">' + (n / 52).toFixed(1) + '</b></div><button class="icon" data-a="settings" data-v="table" aria-label="Table rules">' + ICON.gear + '</button></div>' +
+      '<div class="table live' + (over ? V.res.net > 0 ? ' tw' : V.res.net < 0 ? ' tl' : '' : '') + '" style="--cw:' + cw + 'px"><button class="cbtn lrec num" data-a="lrec" aria-label="Win and loss record"><b class="' + (t.net < 0 ? 'neg' : '') + '">' + plus(t.net) + '</b><span>' + t.w + '-' + t.l + (t.p ? '-' + t.p : '') + '</span></button>' +
+      '<button class="cbtn' + (V.oth ? ' on' : '') + '" data-a="loth" aria-pressed="' + V.oth + '" aria-label="Enter other players’ cards"><b>' + (V.others || '+') + '</b><span>Others</span></button>' +
+      '<div class="seat"><div class="tot">Dealer ' + (V.d.length > 1 ? totText(V.d) : '') + '</div><div class="cards' + (dn < 4 ? ' few' : '') + '" style="--cw:' + dw + 'px">' + V.d.map(function (c) { return cardHtml(c); }).join('') + (!V.up || (s.dealer && s.ask && dn < 3) ? slot(!V.oth) : '') + '</div></div><div class="mid' + (over ? ' done' + (V.res.net > 0 ? ' won' : '') : '') + '" aria-live="polite">';
+    if (V.oth) h += 'Tap other players’ cards<span class="small dim">They only count toward the shoe. Tap Others when done.</span>';
+    else if (over) h += (V.res.net > 0 ? 'You win ' + money(V.res.net) : V.res.net < 0 ? 'You lose ' + money(-V.res.net) : 'Push, no money lost') + '<span class="small dim">' + (V.res.bj ? 'Dealer has blackjack. ' : '') + 'Recorded</span>';
+    else if (n < 26 && !V.up) h += 'Few cards left<span class="small dim">Restart the shoe when the dealer shuffles.</span>';
+    else if (s.best) {
+      h += '<button class="rec a' + s.best + '" data-a="lwhy"><span>Best move</span><b>' + E.NAMES[s.best] + '</b><u>Why?</u></button><span class="small dim">' + (s.best !== s.base ? '<b class="chg">Changed by the count.</b> ' : '') +
+        (s.alt ? 'If you can’t, ' + E.NAMES[s.alt].toLowerCase() + '.' : s.best === 'H' ? 'Then tap the card you get.' : '') + (V.up.v === 1 && s.first ? V.ins ? '' : insLive() ? ' Insurance: yes.' : ' Insurance: no.' : '') + '</span>';
+      if (s.first && (canDealerBJ(s) || (V.up.v === 1 && insLive()))) h += '<span class="lnk">' + (canDealerBJ(s) ? '<button data-a="lbj">Dealer has blackjack</button>' : '') + (V.up.v === 1 && insLive() ? '<button data-a="lins">' + (V.ins ? '✓ Insured' : 'I took insurance') + '</button>' : '') + '</span>';
+    } else h += s.ask + (!V.up ? '<span class="lbet small"><button data-a="lbet" data-v="-1" aria-label="Lower bet">−</button><b class="num">Bet ' + money(S.live.bet) + '</b><button data-a="lbet" data-v="1" aria-label="Raise bet">+</button></span>' : '');
+    h += '</div><div class="hands' + (multi ? ' multi' : '') + (over ? ' over' : '') + '" style="' + (multi ? 'gap:4px;' : '') + '--cw:' + w + 'px">' + V.hands.map(function (x, i) {
+      var few = !multi && x.c.length < 4, blanks = '';
+      for (var k = x.c.length; k < (multi ? 1 : 2); k++) blanks += slot(V.up && !V.oth && k === x.c.length);
+      return '<div class="hand seat' + (multi && i === V.i ? ' active' : '') + '"><div class="cards' + (few ? ' few' : '') + '">' + x.c.map(function (c) { return cardHtml(c); }).join('') + blanks + '</div><div class="tot" style="margin-top:6px">' + (x.c.length ? totText(x.c) : 'Your cards') + (x.res && multi ? ' <span class="small">' + x.res + '</span>' : x.dbl && !over ? ' <span class="small">doubled</span>' : '') + '</div></div>';
+    }).join('') + '</div></div><div class="acts" style="min-height:0"><div class="keys">' + RANKS.map(function (x, i) { return '<button data-a="card" data-v="' + i + '"' + (V.seen[i] >= 4 * V.decks && !(over && !S.live.carry) ? ' disabled' : '') + '>' + x + '</button>'; }).join('') +
+      '<button class="undo" data-a="lundo" aria-label="Undo"' + (past.length ? '' : ' disabled') + '>' + svg('<path d="M9 7L4 12l5 5"/><path d="M4 12h10a5 5 0 0 1 0 10" transform="translate(0 -3)"/>') + '</button></div><div class="g lacts">';
+    if (V.oth) h += '<button class="btn main" data-a="loth">Done with other cards</button>';
+    else if (s.al) h += ['S', 'D', 'P'].concat(S.set.surrender ? 'R' : []).map(function (a) { return '<button class="btn l' + a + (a === s.best ? ' top' : '') + '" data-a="lact" data-v="' + a + '"' + (s.al.indexOf(a) < 0 ? ' disabled' : '') + '>' + E.NAMES[a] + '</button>'; }).join('');
+    else if (over) h += '<button class="btn" data-a="lshoe">Restart shoe</button><button class="btn main" data-a="lnew">Next hand</button>';
+    else if (s.canSkip) h += '<button class="btn main" data-a="lskip">Skip the dealer’s cards</button>';
+    else h += '<button class="btn" data-a="lshoe"' + (n === V.decks * 52 ? ' disabled' : '') + '>Restart shoe</button>';
+    $('screen').innerHTML = h + '</div></div>';
   }
 
   /* ---------- chart ---------- */
@@ -1074,9 +1163,9 @@
     if (tab === 'count' && t !== 'count') { runId++; C.mode = 'menu'; }
     if (tab === 'drill' && t !== 'drill') { L = null; if (D.secs && D.on) D.on = false; }
     tab = t; render(); $('screen').scrollTop = 0;
-    if (t === 'live' && !S.liveSeen) {
-      S.liveSeen = true; save();
-      sheet('<h2>Before you use this tab</h2><p>Tap the dealer’s card, then yours, and you’ll see the best move. Set the table rules first, because they change some plays.</p><p><b>Check your casino’s terms.</b> Some online casinos don’t allow help like this during real-money hands and can close your account. Don’t use it at a table in a real casino: devices are generally banned there, and in some places it’s a crime.</p><p>Best play lowers the house edge. It doesn’t remove it.</p><button class="btn wide" data-a="settings" data-v="online">Set my casino’s rules</button><button class="btn main wide" data-a="close">Got it</button>');
+    if (t === 'live' && S.liveSeen !== 2) {
+      S.liveSeen = 2; save();
+      sheet('<h2>Before you use this tab</h2><p>Tap every card you see: the dealer’s, yours, and other players’ with the Others button. The app remembers them, and the best move follows the cards that are left. Tap Restart shoe when the dealer shuffles.</p><p><b>Many computer-dealt games shuffle after every hand.</b> Counting does nothing there. Tap your score at the top left and choose “This hand only”.</p><p><b>Check your casino’s terms.</b> Some online casinos don’t allow help like this during real-money hands and can close your account. Don’t use it at a table in a real casino: devices are generally banned there, and in some places it’s a crime.</p><p>Best play lowers the house edge. It doesn’t remove it.</p><button class="btn wide" data-a="settings" data-v="online">Set my casino’s rules</button><button class="btn main wide" data-a="close">Got it</button>');
     }
   }
   var DO = {
@@ -1091,9 +1180,16 @@
     peek: function () { sheet('<h2>Running count ' + signed(rc) + '</h2><p>True count ' + signed(tc()) + ', with ' + (shoe.length ? shoe.length / 52 : S.set.decks).toFixed(1) + ' decks left.</p><p class="dim">Suggested bet: ' + money(E.gradeBet(5, S.set.unit, tc(), Math.max(5, S.bank)).best) + '. Bet one ' + money(S.set.unit) + ' unit up to a true count of +1, then one unit per point, up to 8.</p><button class="btn main wide" data-a="close">Close</button>'); },
     settings: function (v) { if (v === 'online') { v = 'table'; if (!midHand()) { setOnline(true); render(); } } sheet(settingsSheet()); if (v) $('sheet').scrollTop = $(v).offsetTop - 16; },
     hint: hint, ready: startReady,
-    card: function (v) { liveCard(+v); }, lsplit: liveSplit, lwhy: liveWhy,
-    lnext: function () { keep(); V.i++; render(); }, lnew: function () { keep(); V = blankLive(); render(); },
-    lundo: function () { if (past.length) V = JSON.parse(past.pop()); render(); },
+    card: function (v) { liveCard(+v); }, lact: liveAct, lwhy: liveWhy, lbj: liveBJ, lrec: liveRecord,
+    lins: function () { keep(); V.ins = V.ins ? null : 'I'; saveLive(); render(); },
+    loth: function () { V.oth = !V.oth; saveLive(); render(); },
+    lbet: function (v) { var i = BETS.indexOf(S.live.bet); S.live.bet = BETS[Math.max(0, Math.min(BETS.length - 1, (i < 0 ? 4 : i) + +v))]; save(); render(); },
+    lnew: function () { keep(); nextHand(); saveLive(); render(); },
+    lskip: function () { keep(); V.skip = true; settle(); saveLive(); render(); },
+    lshoe: function () { if (closer) closeSheet(); keep(); V = blankLive(); saveLive(); render(); },
+    lcarry: function (v) { S.live.carry = v === '1'; save(); liveRecord(); },
+    lclear: function (v, el) { if (!el.dataset.sure) { el.dataset.sure = 1; el.textContent = 'Tap again to clear every result'; return; } S.live.rec = []; past = []; saveLive(); liveRecord(); render(); },
+    lundo: function () { if (past.length) { var o = JSON.parse(past.pop()); V = o[0]; S.live.rec.length = Math.min(S.live.rec.length, o[1]); saveLive(); } render(); },
     preset: function (v) { useRules(PRESETS[v][2]); DO.redraw(); },
     redraw: function () { var y = $('sheet').scrollTop; $('sheet').innerHTML = settingsSheet(); $('sheet').scrollTop = y; render(); },
     set: function (v, el) {
@@ -1108,7 +1204,7 @@
     },
     help: function () { sheet(helpHtml()); },
     reset: function (v, el) {
-      if (el.dataset.sure) { S = fresh(); S.intro = true; save(); rebuild(); D = { on: false, focus: 'smart', len: 20 }; shoe = []; rc = 0; closeSheet(); DO.bet(); }
+      if (el.dataset.sure) { S = fresh(); S.intro = true; S.live = { bet: 10, carry: true, rec: [], v: null }; V = blankLive(); past = []; save(); rebuild(); D = { on: false, focus: 'smart', len: 20 }; shoe = []; rc = 0; closeSheet(); DO.bet(); }
       else { el.dataset.sure = 1; el.textContent = 'Tap again to erase everything'; el.style.color = 'var(--pen)'; }
     },
     close: closeSheet,

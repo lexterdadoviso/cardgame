@@ -114,3 +114,12 @@ test('coach rules agree with the engine for every hand and rule set', () => {
     }
   }
 });
+
+const fullShoe = d => [0, ...Array(9).fill(4 * d), 16 * d];
+test('counted shoe: matches the chart when full, known count plays appear when it changes', () => {
+  const m = E.build({ decks: 6, h17: true }), HS = ['H', 'S'], left = fullShoe(6);
+  assert.equal(E.shoePlay(m, left, [10, 6], 10, HS).best, 'H');
+  const rich = left.slice(), poor = left.slice(); for (const c of [2, 3, 4, 5, 6]) rich[c] -= 9; poor[10] -= 40;
+  assert.equal(E.shoePlay(m, rich, [10, 6], 10, HS).best, 'S'); assert.equal(E.shoePlay(m, rich, [10, 2], 3, HS).best, 'S'); assert.equal(E.shoePlay(m, poor, [10, 2], 4, HS).best, 'H'); assert.equal(E.shoePlay(m, poor, [10, 3], 2, HS).best, 'H');
+  const e = x => E.shoeEdge(m.rules, x); assert.ok(e(rich) < 0 && e(poor) > e(left) && Math.abs(e(left) - m.edge) < 0.002);
+});

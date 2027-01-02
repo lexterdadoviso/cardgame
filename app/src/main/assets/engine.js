@@ -23,10 +23,11 @@
     return [t, soft];
   }
 
+  /* decks: a full shoe of that many decks, or the cards left as counts by value (index 1 to 10). */
   function shoeProbs(removed, decks) {
     var n = [0], sum = 0, c;
-    for (c = 1; c <= 10; c++) n[c] = (c === 10 ? 16 : 4) * decks;
-    removed.forEach(function (x) { n[x]--; });
+    for (c = 1; c <= 10; c++) n[c] = typeof decks === 'number' ? (c === 10 ? 16 : 4) * decks : decks[c];
+    removed.forEach(function (x) { n[x] = Math.max(0, n[x] - 1); });
     for (c = 1; c <= 10; c++) sum += n[c];
     return n.map(function (x) { return x / sum; });
   }
@@ -159,6 +160,43 @@
     return { rules: rules, table: table, dealer: dealer, edge: -edge / wsum };
   }
 
+  /* ---------- a shoe that isn't reshuffled ----------
+     left: cards still unseen, counts by value (index 1 to 10). */
+  function shoeModel(rules, left, cards, up) {
+    var p = shoeProbs([], left), sv = solver(up, p, rules), t = total(cards), ev = { S: sv.stand(t.t), H: sv.hit(t.t, t.soft), R: -0.5 };
+    if (cards.length === 2) {
+      if (canDouble(rules.dbl, t.t, t.soft)) ev.D = sv.dbl(t.t, t.soft);
+      if (cards[0] === cards[1]) ev.P = sv.split(cards[0]);
+    }
+    return { rules: rules, p: p, dealer: sv.dist, ev: ev };
+  }
+  /* The chart play, unless the cards left make another play better by more than rounding noise. */
+  function shoePlay(model, left, cards, up, allowed) {
+    var key = cellKey(cards, up, allowed.indexOf('P') >= 0), base = bestOf(model.table[key], allowed), m = shoeModel(model.rules, left, cards, up), top = bestOf(m.ev, allowed);
+    var table = {}, dealer = {}; table[key] = m.ev; dealer[up] = m.dealer;
+    return { key: key, base: base, best: m.ev[top] - m.ev[base] > 0.003 ? top : base, ev: m.ev, model: { rules: m.rules, table: table, dealer: dealer, p: m.p } };
+  }
+  /* House edge on the next hand from the cards left. Negative means the player is ahead. */
+  function shoeEdge(rules, left) {
+    var n = 0, sum = 0, w = 0, a, b, up; for (a = 1; a <= 10; a++) n += left[a];
+    for (up = 1; up <= 10; up++) {
+      if (!left[up]) continue;
+      var l = left.slice(); l[up]--; var p = shoeProbs([], l), sv = solver(up, p, rules), other = up === 1 ? 10 : up === 10 ? 1 : 0, bj = other ? p[other] : 0;
+      for (a = 1; a <= 10; a++) for (b = a; b <= 10; b++) {
+        var ways = a === b ? l[a] * (l[a] - 1) : 2 * l[a] * l[b]; if (ways <= 0) continue;
+        ways *= left[up];
+        var t = total([a, b]), v;
+        if (t.t === 21) v = (1 - bj) * rules.bj;
+        else {
+          v = Math.max(sv.stand(t.t), sv.hit(t.t, t.soft), canDouble(rules.dbl, t.t, t.soft) ? sv.dbl(t.t, t.soft) : -9, a === b ? sv.split(a) : -9, rules.surrender ? -0.5 : -9);
+          if (rules.peek) v = -bj + (1 - bj) * v;
+        }
+        sum += ways * v; w += ways;
+      }
+    }
+    return -sum / w;
+  }
+
   /* Where a hand sits on the chart. canSplit=false files a pair under its total. */
   function cellKey(cards, up, canSplit) {
     if (canSplit && cards.length === 2 && cards[0] === cards[1]) return 'P' + cards[0] + '-' + up;
@@ -233,6 +271,7 @@
     var ev = model.table[key], d = model.dealer[up], bust = pct(d[0]), U = up2(up);
     var t = kind === 'P' ? (n === 1 ? 12 : n * 2) : n;
     var myBust = pct(Math.max(0, t - 11 > 0 ? (t === 11 ? 0 : Math.min(13, t - 8) / 13) : 0));
+    if (model.p) { myBust = 0; for (var c = 22 - t; c <= 10; c++) if (c > 0) myBust += model.p[c]; myBust = pct(myBust); }
     if (best === 'R') {
       var alt = bestOf(ev, allowed.filter(function (a) { return a !== 'R'; }));
       return 'Even your best alternative, ' + NAMES[alt].toLowerCase() + ', loses ' + Math.round(-ev[alt] * 100) +
@@ -254,7 +293,7 @@
       return t === 18 ? 'It looks finished, but 18 is behind against ' + U + '. You can’t bust, so draw to improve it.' :
         'Soft ' + t + ' beats nothing the dealer stands on, and the next card can’t bust you. A free draw.';
     }
-    if (best === 'D') return 'One card can’t bust you, and about 31% of the shoe is worth ten. You’re ahead against ' + U + ', so double the bet while you are.';
+    if (best === 'D') return 'One card can’t bust you, and about ' + pct(model.p ? model.p[10] : 4 / 13) + ' of the shoe is worth ten. You’re ahead against ' + U + ', so double the bet while you are.';
     if (best === 'S') return t >= 17 ? 'Hitting ' + t + ' busts you ' + myBust + ' of the time. Standing isn’t pretty, but it’s cheaper.' :
       'Hitting busts you ' + myBust + ' of the time. The dealer busts ' + bust + ' of the time showing ' + U + ', so make them take the risk.';
     if (t <= 11) return 'You can’t bust, so always take a card.' + (t >= 9 ? ' Against ' + U + ' you’re not far enough ahead to be limited to one card by doubling.' : '');
@@ -318,6 +357,6 @@
 
   var api = { NAMES: NAMES, ROWS: ROWS, UPS: UPS, SCORE: SCORE, total: total, build: build, cellKey: cellKey, bestOf: bestOf,
     grade: grade, letter: letter, explain: explain, describe: describe, hilo: hilo, gradeBet: gradeBet, insuranceIndex: insuranceIndex, indexPlay: indexPlay,
-    canDouble: canDouble, rowRule: rowRule, nudge: nudge, handName: handName };
+    canDouble: canDouble, shoePlay: shoePlay, shoeEdge: shoeEdge, rowRule: rowRule, nudge: nudge, handName: handName };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Engine = api;
 })(this);

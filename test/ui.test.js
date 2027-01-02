@@ -86,27 +86,61 @@ test('insurance needs enough chips', async () => {
   const p = await open({ bank: 30, bet: 25 }); await stack(p, ['10', 'A', '9', '7', '10']); await p.a('deal'); await p.until('ins');
   assert.equal(await p.locator('[data-a=ins][data-v="1"]').isDisabled(), true); await p.a('ins', 0); await p.until('play'); assert.equal(await bank(p), 5);
 });
-test('live: shows the best move for every starting hand, hits, splits and undo', async () => {
-  const p = await open({ set: { online: true, decks: 8, h17: false, surrender: false } }), R = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'], tap = async (...c) => { for (const x of c) await p.a('card', R.indexOf(x)); }, mid = () => p.textContent('.mid');
-  await p.a('tab', 'live'); assert.match(await p.textContent('#sheet'), /Check your casino’s terms/); await p.a('settings', 'online'); assert.match(await p.textContent('#sheet'), /Which table/); await p.a('close'); await p.waitForTimeout(250); await p.shot('live-empty');
-  assert.match(await mid(), /dealer’s card/); await tap('10'); assert.match(await mid(), /first card/); await tap('K', '6'); assert.match(await mid(), /Hit/); await p.shot('live-hit'); await p.a('lwhy'); assert.match(await p.textContent('#sheet'), /Hard 16 vs 10/); await p.a('close'); await p.waitForTimeout(250);
-  await tap('3'); assert.match(await mid(), /Stand/); await p.a('lundo'); assert.match(await mid(), /Hit/); await tap('9'); assert.match(await mid(), /Bust/); await p.a('lnew');
-  await tap('6', '8', '8'); assert.match(await mid(), /Split/); await p.shot('live-split'); await p.a('lsplit'); assert.match(await mid(), /dealt to this hand/); await tap('3'); assert.match(await mid(), /Double.*If you can’t, hit/); await p.shot('live-hands'); await p.a('lnext'); await tap('10'); assert.match(await mid(), /Stand/); await p.a('lnew');
-  await tap('A', '10', '9'); assert.match(await mid(), /Stand.*no to insurance/); await p.a('lnew'); await tap('9', 'A', 'A'); await p.a('lsplit'); await tap('5'); assert.match(await mid(), /one card/); await p.a('lnew');
-  const bad = await p.evaluate(() => { const out = [], m = __game.model, c = (a, v) => document.querySelector(`[data-a="${a}"]` + (v === undefined ? '' : `[data-v="${v}"]`)).click();
-    for (let u = 0; u < 13; u++) for (let a = 0; a < 13; a++) for (let b = 0; b < 13; b++) { const v = [a, b].map(x => Math.min(10, x + 1)); c('lnew'); c('card', u); c('card', a); c('card', b); const t = document.querySelector('.mid').textContent;
-      if (Engine.total(v).t === 21) { if (!/Blackjack/.test(t)) out.push('bj'); continue; }
-      const want = Engine.NAMES[Engine.bestOf(m.table[Engine.cellKey(v, Math.min(10, u + 1), true)], ['H', 'S', 'D'].concat(v[0] === v[1] ? 'P' : []))]; if (!t.includes('Best move' + want)) out.push([u, a, b, t]); }
-    return out; });
-  assert.deepEqual(bad.slice(0, 5), []); assert.equal(await p.evaluate(() => __game.S.decisions), 0); assert.deepEqual(p.errors, []);
+const RK = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+const liveTap = p => async (...c) => { for (const x of c) await p.a('card', RK.indexOf(x)); }, liveMid = p => () => p.textContent('.mid');
+test('live: plays, results, record, undo and restart', async () => {
+  const p = await open({ set: { online: true, decks: 8, h17: false, surrender: false } }), tap = liveTap(p), mid = liveMid(p), rec = () => p.evaluate(() => __game.S.live.rec.map(x => x.n)), seen = () => p.evaluate(() => __game.V.seen.reduce((a, b) => a + b));
+  await p.a('tab', 'live'); assert.match(await p.textContent('#sheet'), /Check your casino’s terms/); await p.a('settings', 'online'); await p.a('close'); await p.waitForTimeout(250); await p.shot('live-empty');
+  await tap('10', 'K', '6'); assert.match(await mid(), /Hit/); await p.shot('live-hit'); await p.a('lwhy'); assert.match(await p.textContent('#sheet'), /Hard 16 vs 10[\s\S]*413 cards not seen/); await p.a('close'); await p.waitForTimeout(250);
+  await tap('9'); assert.match(await mid(), /hidden card/); await p.a('lskip'); assert.match(await mid(), /You lose \$10/); assert.deepEqual(await rec(), [-10]); assert.equal(await seen(), 4);
+  await p.a('lundo'); assert.deepEqual(await rec(), []); await tap('7'); assert.deepEqual(await rec(), [-10]); assert.equal(await seen(), 5); // bust ends it after the hidden card
+  await tap('6', '8', '8'); assert.match(await mid(), /Split/); await p.a('lact', 'P'); await tap('3'); assert.match(await mid(), /Double/); await p.a('lact', 'D'); await tap('10'); await tap('10'); assert.match(await mid(), /Stand/); await p.shot('live-hands'); await p.a('lact', 'S');
+  assert.match(await mid(), /hidden card/); await tap('10'); assert.match(await mid(), /Dealer has 16/); await tap('9'); assert.match(await mid(), /You win \$30/); await p.shot('live-win'); assert.deepEqual(await rec(), [-10, 30]);
+  await p.a('lnew'); await p.a('lbet', 1); await tap('9', 'A', 'K'); await p.a('lskip'); assert.deepEqual(await rec(), [-10, 30, 22.5]);
+  await tap('A', '10', '9'); assert.match(await mid(), /Insurance: no/); await p.a('lbj'); assert.match(await mid(), /You lose \$15.*Dealer has blackjack/); await tap('A', 'A', 'K', 'Q'); assert.match(await mid(), /Push/);
+  const n = await seen(); await p.a('loth'); await tap('2', '3', '4'); assert.equal(await seen(), n + 3); await p.shot('live-others'); await p.click('.lacts [data-a=loth]');
+  await p.reload(); await p.a('tab', 'live'); assert.equal(await seen(), n + 3); assert.equal((await rec()).length, 5); await p.a('lrec'); assert.match(await p.textContent('#sheet'), /\+\$27\.50[\s\S]*2Won2Lost1Tied/); await p.shot('live-record');
+  await p.click('#sheet [data-a=lshoe]'); await p.waitForTimeout(250); assert.equal(await seen(), 0); assert.equal((await rec()).length, 5);
+  await p.a('lrec'); await p.a('lcarry', 0); await p.a('close'); await p.waitForTimeout(250); await tap('6', '10', '10'); await p.a('lact', 'S'); await tap('10', '10'); await tap('5'); assert.equal(await seen(), 1); assert.equal(await p.evaluate(() => __game.S.decisions), 0); assert.deepEqual(p.errors, []);
+});
+test('live: chart play on a fresh shoe, count changes it, used-up cards are blocked', async () => {
+  const p = await open({ liveSeen: 2, set: { decks: 6, h17: true, surrender: false } }), tap = liveTap(p), mid = liveMid(p); await p.a('tab', 'live');
+  const bad = await p.evaluate(() => { const out = [], m = __game.model, c = (a, v) => document.querySelector(`[data-a="${a}"]` + (v === undefined ? '' : `[data-v="${v}"]`)).click(); let differ = 0;
+    for (let u = 0; u < 10; u++) for (let a = 0; a < 10; a++) for (let b = 0; b < 10; b++) { c('card', u); c('card', a); c('card', b); const t = document.querySelector('.mid').textContent, v = [a + 1, b + 1];
+      if (Engine.total(v).t !== 21) { const al = ['H', 'S', 'D'].concat(a === b ? 'P' : []), k = Engine.cellKey(v, u + 1, true), want = Engine.bestOf(m.table[k], al), got = Object.keys(Engine.NAMES).find(n => t.includes('Best move' + Engine.NAMES[n])); if (got !== want) { differ++; if (!/Changed by the count/.test(t) || m.table[k][want] - m.table[k][got] > 0.02) out.push(k + got + want); } }
+      c('lundo'); c('lundo'); c('lundo'); }
+    if (differ > 12) out.push('differs ' + differ); return out; });
+  assert.deepEqual(bad.slice(0, 5), []);
+  await tap('10', '10', '6'); assert.match(await mid(), /Hit/); for (let i = 0; i < 3; i++) await p.a('lundo');
+  await p.a('loth'); await p.evaluate(() => { for (let i = 0; i < 12; i++) for (const r of [1, 2, 3, 4, 5]) document.querySelector(`[data-a=card][data-v="${r}"]`).click(); }); await p.click('.lacts [data-a=loth]');
+  await tap('10', '10', '6'); assert.match(await mid(), /Stand.*Changed by the count/); assert.match(await p.textContent('.bar'), /\+59/); await p.shot('live-count'); await p.a('lwhy'); assert.match(await p.textContent('#sheet'), /chart says hit/); await p.shot('live-why'); await p.a('close'); await p.waitForTimeout(250);
+  await p.a('loth'); await p.evaluate(() => { for (let i = 0; i < 40; i++) document.querySelector('[data-a=card][data-v="4"]').click(); }); assert.equal(await p.evaluate(() => __game.V.seen[4]), 24); assert.equal(await p.locator('[data-a=card][data-v="4"]').isDisabled(), true); assert.deepEqual(p.errors, []);
+});
+test('live: random full shoes add up', async () => {
+  for (const set of [{ online: true, decks: 2, peek: false, surrender: false, dbl: '9-11' }, { decks: 1, surrender: true, h17: true }]) {
+    const p = await open({ liveSeen: 2, set: { ...set, sound: false } }); await p.a('tab', 'live');
+    const r = await p.evaluate(() => { const bad = []; let hands = 0, deck = []; const R = n => Math.floor(Math.random() * n), c = b => b.click();
+      for (let i = 0; i < 2500; i++) { const V = __game.V, v0 = V.seen.reduce((a, b) => a + b), btn = [...document.querySelectorAll('#screen [data-a]:not(:disabled)')].filter(b => /^(card|lact|lskip|lbj|lins|lundo)$/.test(b.dataset.a)), keys = btn.filter(b => b.dataset.a === 'card'), rest = btn.filter(b => b.dataset.a !== 'card');
+        if (V.seen.reduce((a, b) => a + b) > V.decks * 52 - 22 && (V.res || !V.up)) { document.querySelector('[data-a=lshoe]').click(); continue; }
+        if (!keys.length) { bad.push('no keys'); break; }
+        const n = __game.S.live.rec.length, b = Math.random() < .35 && rest.length ? rest[R(rest.length)] : keys[R(keys.length)]; c(b); const W = __game.V, t = document.getElementById('screen').textContent;
+        if (/undefined|NaN/.test(t)) bad.push('text ' + b.dataset.a); if (W.seen.some(x => x > W.decks * 4 || x < 0)) bad.push('seen');
+        const shown = W.d.length + W.hands.reduce((a, h) => a + h.c.length, 0); if (W.seen.reduce((a, b) => a + b) < shown) bad.push('fewer seen than shown');
+        if (b.dataset.a !== 'lundo' && W.res && !(V.res && V === W && n === __game.S.live.rec.length)) { hands++; const last = __game.S.live.rec[__game.S.live.rec.length - 1]; const net = W.hands.reduce((a, h) => a + h.net, 0) * 10 + (W.ins ? (W.res.bj ? 10 : -5) : 0); if (Math.abs(last.n - net) > 1e-9 || Math.abs(W.res.net - net) > 1e-9) bad.push('net'); } }
+      return { bad: [...new Set(bad)], hands }; });
+    assert.deepEqual(r.bad, []); assert.ok(r.hands > 100, r.hands); assert.deepEqual(p.errors, []); await p.close();
+  }
 });
 test('live fits every screen size', async () => {
   const out = [];
   for (const [w, h] of [[320, 520], [320, 568], [360, 640], [384, 780], [412, 915]]) {
-    const p = await open({ liveSeen: true }, { width: w, height: h }); await p.a('tab', 'live'); const tap = async (...c) => { for (const x of c) await p.a('card', x - 1); };
-    const fits = async n => { await p.waitForTimeout(280); const b = await p.evaluate(() => { const s = document.getElementById('screen'), t = document.querySelector('.table').getBoundingClientRect(), m = document.querySelector('.mid').getBoundingClientRect(), o = []; if (s.scrollWidth > innerWidth || s.scrollHeight > s.clientHeight + 1) o.push('scroll'); document.querySelectorAll('.table .card,.table .slot,.table .tot b,.mid>*').forEach(e => { const r = e.getBoundingClientRect(); if (r.top < t.top || r.bottom > t.bottom || r.left < 0 || r.right > innerWidth) o.push('off ' + e.className); }); document.querySelectorAll('.table .card').forEach(e => { const r = e.getBoundingClientRect(); if (r.bottom > m.top + 1 && r.top < m.bottom - 1) o.push('over'); }); return o; }); if (b.length) out.push(w + 'x' + h + ' ' + n + ' ' + [...new Set(b)]); };
-    await fits('empty'); await tap(1, 10, 6); await fits('two'); await p.shot('live-' + w + 'x' + h); await p.a('lnew'); await tap(6, 2, 2, 2, 2, 2, 2, 1, 1, 1); await fits('nine'); await p.a('lnew');
-    await tap(6, 8, 8); await p.a('lsplit'); await tap(8); await p.a('lsplit'); await tap(8); await p.a('lsplit'); await tap(2, 2, 2); await fits('four hands'); await p.shot('live4-' + w + 'x' + h); await p.close();
+    const p = await open({ liveSeen: 2 }, { width: w, height: h }), tap = liveTap(p); await p.a('tab', 'live');
+    const fits = async n => { await p.waitForTimeout(400); const b = await p.evaluate(() => { const s = document.getElementById('screen'), t = document.querySelector('.table').getBoundingClientRect(), m = document.querySelector('.mid').getBoundingClientRect(), q = [...document.querySelectorAll('.cbtn')].map(x => x.getBoundingClientRect()), o = []; if (s.scrollWidth > innerWidth || s.scrollHeight > s.clientHeight + 1) o.push('scroll'); document.querySelectorAll('.table .card,.table .slot,.table .tot b,.mid>*').forEach(e => { const r = e.getBoundingClientRect(); if (r.top < t.top || r.bottom > t.bottom || r.left < 0 || r.right > innerWidth) o.push('off ' + e.className); if (q.some(k => r.right > k.left && r.left < k.right && r.bottom > k.top && r.top < k.bottom)) o.push('corner ' + e.className); }); document.querySelectorAll('.table .card').forEach(e => { const r = e.getBoundingClientRect(); if (r.bottom > m.top + 1 && r.top < m.bottom - 1) o.push('over'); }); return o; }); if (b.length) out.push(w + 'x' + h + ' ' + n + ' ' + [...new Set(b)]); };
+    await fits('empty'); await p.a('loth'); await fits('others'); await p.click('.lacts [data-a=loth]'); await tap('A', '10', '6'); await fits('two'); await p.shot('live-' + w + 'x' + h); await p.a('lact', 'S'); await tap('2', '3'); await fits('dealer'); await p.a('lundo'); await tap('A', 'A', 'A'); await fits('long dealer'); await p.a('lshoe').catch(() => 0);
+    await p.evaluate(() => { while (__game.V.up) document.querySelector('[data-a=lundo]').click(); });
+    await tap('6', '2', '2', '2', '2', '2', '2', 'A', 'A', 'A'); await fits('nine'); await p.evaluate(() => { while (__game.V.up) document.querySelector('[data-a=lundo]').click(); });
+    await tap('6', '8', '8'); await p.a('lact', 'P'); await tap('8'); await p.a('lact', 'P'); await tap('8'); await p.a('lact', 'P'); await tap('2', '2', '2'); await fits('four hands'); await p.shot('live4-' + w + 'x' + h);
+    await p.evaluate(() => { for (let i = 0; i < 4; i++) { const b = document.querySelector('[data-a=lact][data-v=S]'); if (b) b.click(); else document.querySelector('[data-a=card][data-v="9"]').click(); } }); await p.close();
   }
   assert.deepEqual(out, []);
 });
