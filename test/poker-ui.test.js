@@ -142,15 +142,6 @@ test('a missed starting hand comes back until you get it right twice', async () 
   await p.a('pPick', 1 - a); assert.equal((await S(p)).missed[key], 2);
   const n = await p.evaluate(k => { let c = 0; for (let i = 0; i < 300; i++) { const q = __poker.question('open'); if (q.name + '|' + q.seat === k) c++; } return c; }, key); assert.ok(n > 60, n);
 });
-test('every lesson page, and the practice link', async () => {
-  const p = await open({}, [320, 520]); await p.a('pTab', 'learn');
-  for (let i = 0; i < await p.evaluate(() => __poker.LESSONS.length); i++) {
-    await p.a('pLesson', i); const n = await p.evaluate(x => __poker.LESSONS[x].pages.length, i);
-    for (let j = 0; j < n; j++) { assert.deepEqual(await layout(p), []); await p.shot(`l-${i}-${j}`); await p.a('pPage'); }
-    assert.equal((await S(p)).lessons[i], true); if (await p.evaluate(() => !!__poker.D)) { assert.ok(await p.$('[data-a=pPick]')); await p.a('pQuit'); }
-  }
-  assert.deepEqual(p.errors, []);
-});
 test('chart, back button, settings, damaged save and reset', async () => {
   const p = await open(); await p.a('pTab', 'hands'); await p.shot('p-hands'); assert.equal(await p.$$eval('.grid13 button', b => new Set(b.map(x => x.dataset.v)).size), 169);
   const lit = await p.$$eval('.grid13 .o,.grid13 .n', b => b.map(x => x.dataset.v)); assert.equal(lit.length, await p.evaluate(() => new Set(PokerEngine.NAMES.filter(n => PokerEngine.opens(n, 3))).size));

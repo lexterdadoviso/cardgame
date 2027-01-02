@@ -151,3 +151,12 @@ body,.card text{font-variant-numeric:lining-nums;}.num{font-variant-numeric:lini
 .say{display:block;width:100%;max-width:350px;min-height:44px;padding:8px 12px;border-radius:12px;background:var(--paper);color:var(--ink);font:15px/1.35 Roboto,system-ui,sans-serif;text-align:center;box-shadow:0 3px 10px rgba(0,0,0,.3)}
 @media(max-height:660px){.cbtn.lc{bottom:25px}.lv .mid{min-height:46px}.say{font-size:13px;line-height:1.25;padding:5px 8px;max-width:310px}.fo{line-height:1.2;padding:2px 1px}.fo .bc{--cw:18px;height:25px;margin:1px 0}.fo em{height:13px}.fo small{font-size:10px}.fo b{font-size:12px}}
 @media(max-width:350px){.acts .g{gap:6px}.acts .g .btn{font-size:15px}}
+/* course */
+.hero{background:linear-gradient(135deg,#26736A,#164C48);border-radius:18px;padding:18px}.hero .small{color:#BAD6D0}.hero .btn{margin-top:14px}
+.meter{height:10px;background:rgba(10,38,38,.5);border-radius:5px;overflow:hidden}.meter i{display:block;height:100%;background:var(--gold)}
+.ck{width:28px;height:28px;flex:none}.ck circle{fill:#5DB18C}.ck path{fill:none;stroke:var(--ink);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}.card7.ok{border-color:#3F7F68}.card7 .num:empty{display:none}
+.fin{display:flex;align-items:center;gap:10px;font-weight:600;color:#8CCDB0}.fin .ck{width:40px;height:40px}
+.opts .btn{white-space:normal;padding:10px 16px;text-align:left}.opts .btn:last-child{margin-bottom:0}
+.ex .duo+.duo{margin-top:10px}.ex .duo{gap:18px}.made{margin-top:10px;font-size:15px;color:#BAD6D0}.made b{color:#F4F8F6}
+.words dt{font-weight:700;margin-top:12px}.words dd{margin:0;color:var(--ink2)}
+@media(max-height:660px){.ex .duo+.duo{margin-top:6px}.made{margin-top:6px;font-size:14px}}

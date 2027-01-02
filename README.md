@@ -37,7 +37,7 @@ A separate offline app that teaches Texas Hold'em and grades every decision. The
 **Install:** copy `dist/PokerTrainer.apk` to an Android phone (7.0 or newer) and open it.
 
 - **Play**: Texas Hold'em against one opponent of three styles (tight, calling station, aggressive). Each decision is graded, with your chance of winning, the price you're getting and what each choice is worth. Tap Odds to see the numbers first; those decisions aren't graded.
-- **Learn**: four drills (who wins, starting hands, odds and outs, call or fold) and eight short lessons.
+- **Learn**: a course of 25 lessons in five levels, each with a three-question test and a check when you finish it, a 20-question final test, a list of poker words, and four drills (who wins, starting hands, odds and outs, call or fold).
 - **Live**: a six-player cash game with real blinds, moving seats, side pots and a stack that carries over. On your turn, tap Coach for a hint, then the numbers, then the best play, or keep it always on. Decisions it helps with aren't graded.
 - **Hands**: a starter chart of what to raise from each seat.
 - **Report**: grades, drill scores and your costliest leaks.
@@ -67,8 +67,8 @@ Needs JDK 17+, Gradle 8.13+ and Android SDK 35 (`ANDROID_HOME` set).
 ```
 gradle :app:assembleRelease      # Blackjack Master: app/build/outputs/apk/release/app-release.apk
 gradle :poker:assembleRelease    # Poker Trainer: poker/build/outputs/apk/release/poker-release.apk
-node --test test/engine.test.js test/poker.test.js test/poker-live.test.js
-node --test test/ui.test.js test/poker-ui.test.js test/poker-live-ui.test.js      # needs Playwright
+node --test test/engine.test.js test/poker.test.js test/poker-live.test.js test/poker-lessons.test.js
+node --test test/ui.test.js test/poker-ui.test.js test/poker-live-ui.test.js test/poker-learn-ui.test.js      # needs Playwright
 ```
 
 Each game is plain HTML, CSS and JavaScript in its own `src/main/assets`, shown by a small WebView activity. The two apps share no code at run time and install side by side. `app/sideload.keystore` is a public signing key so that new builds install over old ones. Use a private key before publishing to a store.
